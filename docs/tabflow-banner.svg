@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="256" viewBox="0 0 1080 256" role="img" aria-labelledby="title desc">
+  <title id="title">TabFlow</title>
+  <desc id="desc">Type less. Tab more. A floating Tab key follows a ribbon of blue light.</desc>
+  <defs>
+    <clipPath id="edge"><rect width="1080" height="256" rx="24"/></clipPath>
+    <linearGradient id="sky" x2="1" y2=".12">
+      <stop stop-color="#0a122b"/><stop offset=".48" stop-color="#102457"/><stop offset="1" stop-color="#193481"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#77dbff"/><stop offset=".33" stop-color="#3889ff"/>
+      <stop offset=".7" stop-color="#2959ff" stop-opacity=".52"/><stop offset="1" stop-color="#274fff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="19" height="19" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1" fill="#a2caff" opacity=".15"/>
+    </pattern>
+    <linearGradient id="line">
+      <stop stop-color="#638aff" stop-opacity="0"/><stop offset=".31" stop-color="#598aff"/>
+      <stop offset=".51" stop-color="#99edff"/><stop offset=".82" stop-color="#b6d5ff"/><stop offset="1" stop-color="#8b92ff"/>
+    </linearGradient>
+    <linearGradient id="base">
+      <stop stop-color="#a7c0ff"/><stop offset=".05" stop-color="#e6efff"/>
+      <stop offset=".13" stop-color="#abc8ff"/><stop offset=".82" stop-color="#7291f0"/>
+      <stop offset=".93" stop-color="#5574d4"/><stop offset="1" stop-color="#9abcff"/>
+    </linearGradient>
+    <linearGradient id="cap" x1=".25" y1="0" x2=".6" y2="1">
+      <stop stop-color="white"/><stop offset=".58" stop-color="#edf5ff"/><stop offset="1" stop-color="#d5e5ff"/>
+    </linearGradient>
+    <linearGradient id="logo" x2=".65" y2="1">
+      <stop stop-color="#98efff"/><stop offset="1" stop-color="#629aff"/>
+    </linearGradient>
+    <filter id="blur" x="-60%" y="-80%" width="220%" height="280%">
+      <feGaussianBlur stdDeviation="13"/>
+    </filter>
+    <path id="wave" d="M300 260C492 274 483 111 670 126S925 217 1124 34"/>
+    <g id="strands" fill="none" stroke="url(#line)">
+      <use xlink:href="#wave" opacity=".85" stroke-width="2"/>
+      <path d="M296 271C503 283 496 112 668 130S950 221 1124 56" opacity=".52"/>
+      <path d="M296 287C503 297 502 112 668 135S956 239 1124 83" opacity=".48"/>
+      <path d="M296 300C520 314 500 111 668 140S956 249 1120 108" opacity=".35"/>
+      <path d="M296 320C535 325 492 112 668 146S956 272 1124 143" opacity=".25"/>
+      <path d="M296 346C516 348 487 114 668 151S956 304 1124 186" opacity=".2"/>
+      <path d="M290 357C518 369 470 116 668 156S956 327 1124 222" opacity=".14"/>
+      <path d="M297 249C480 268 481 110 668 121S905 219 1124 7" opacity=".58"/>
+      <path d="M293 237C467 263 483 108 668 115S893 202 1124 -22" opacity=".41"/>
+      <path d="M285 225C465 251 461 110 668 108S894 168 1124 -50" opacity=".29"/>
+      <path d="M284 215C473 246 450 113 668 99S884 138 1124 -84" opacity=".18"/>
+      <path d="M280 197C447 244 451 115 668 88S908 64 1124 -130" opacity=".14"/>
+    </g>
+    <path id="spark" d="M0 -12Q1 -1 10 0Q1 1 0 12Q-1 1 -10 0Q-1 -1 0 -12"/>
+  </defs>
+  <g clip-path="url(#edge)">
+    <rect width="1080" height="256" fill="url(#sky)"/>
+    <ellipse cx="821" cy="139" rx="421" ry="237" fill="url(#glow)" opacity=".86"/>
+    <rect width="1080" height="256" fill="url(#dots)"/>
+    <use xlink:href="#wave" fill="none" stroke="#83deff" stroke-width="10" filter="url(#blur)" opacity=".8"/>
+    <use xlink:href="#strands"/>
+    <g fill="#daeeff">
+      <use xlink:href="#spark" transform="translate(645 70) scale(.78)"/>
+      <use xlink:href="#spark" transform="translate(975 55) scale(1.08)"/>
+      <use xlink:href="#spark" transform="translate(959 45) scale(.42)"/>
+      <use xlink:href="#spark" transform="translate(950 195) scale(.66)"/>
+      <circle cx="607" cy="129" r="2.3"/><circle cx="698" cy="214" r="2"/><circle cx="1017" cy="111" r="2"/>
+    </g>
+    <g transform="translate(805 116) rotate(-12)" font-family="Arial,Helvetica,sans-serif">
+      <rect x="-115" y="-34" width="239" height="121" rx="34" fill="#061958" opacity=".78" filter="url(#blur)"/>
+      <rect x="-119" y="-39" width="242" height="117" rx="33" fill="#4c6cc7" stroke="#adc7ff" stroke-width="2"/>
+      <rect x="-121" y="-44" width="244" height="118" rx="33" fill="url(#base)"/>
+      <g transform="skewX(-4)">
+        <rect x="-121" y="-60" width="240" height="117" rx="32" fill="url(#cap)" stroke="white" stroke-width="2.4"/>
+        <rect x="-115" y="-54" width="228" height="105" rx="27" fill="none" stroke="#a3bff3" opacity=".5"/>
+        <text x="-86" y="14" fill="#284fbb" font-size="44" font-weight="bold" letter-spacing="-1.7">Tab</text>
+        <path d="M31 -1h41M58 -16l15 15-15 15M84 -19v36" stroke="#315ed1" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </g>
+    </g>
+    <g transform="translate(61 69) scale(3.15)" fill="none" stroke="url(#logo)" stroke-width="1.94" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 7h7.5a6 6 0 0 1 6 6v4m-4-4 4 4 4-4M4 12h4m-4 5h2M18.5 2v6M15.5 5h6"/>
+    </g>
+    <g font-family="Arial,Helvetica,sans-serif">
+      <text x="148" y="130" font-size="84" font-weight="bold" letter-spacing="-4.4" fill="#fff">TabFlow</text>
+      <text x="151" y="180" font-size="29" font-weight="normal" letter-spacing=".4" fill="#bdd5ff">Type less. Tab more.</text>
+    </g>
+  </g>
+</svg>

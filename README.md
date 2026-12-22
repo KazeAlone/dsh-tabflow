@@ -1,18 +1,42 @@
-# TabFlow
+<p align="center">
+  <strong>简体中文</strong> &nbsp;·&nbsp; <a href="./README.en.md">English</a>
+</p>
 
-**在 DeepSeek Harness 的聊天框里，按 Tab 把灰字变成草稿。**
+<p align="center">
+  <img src="./docs/tabflow-banner.svg" width="100%" alt="TabFlow · Type less. Tab more.">
+</p>
 
-输入「请帮我」，TabFlow 会在光标后建议剩下的半句话。你可以接着打、逐词采纳，或一次补完。对话结束后，它还可以根据刚才的交流建议下一句。所有建议都需要你确认，采纳后仍可编辑和撤销。
+<p align="center">
+  <strong>在 DeepSeek Harness 里，打个开头，按 <kbd>Tab</kbd> 补完。</strong><br>
+  输入时，灰字跟在光标后。收到回复后，TabFlow 还会建议下一句。
+</p>
 
-![DSH 原生聊天框中的逐词采纳、整句补全和下一句建议](docs/tabflow.gif)
+<p align="center">
+  <a href="#安装">安装</a> &nbsp;·&nbsp;
+  <a href="#快捷键">快捷键</a> &nbsp;·&nbsp;
+  <a href="#设置">设置</a> &nbsp;·&nbsp;
+  <a href="#数据与费用">数据与费用</a> &nbsp;·&nbsp;
+  <a href="#开发">开发</a>
+</p>
 
-*录制于 DSH Web 0.3.0-rc.4，使用本地模拟模型，动图调整了停留时间。*
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/tabflow-dark.gif">
+    <img src="./docs/tabflow.gif" width="756" alt="在 DSH 输入「请帮我」，按右方向键采纳「检查」，再按 Tab 补完。收到回复后，空白输入框中出现下一句建议。">
+  </picture>
+  <br>
+  <sub>DSH Web 实录 · 本地模拟模型 · 为方便阅读调整了动图节奏</sub>
+</p>
 
-## 安装 0.1.0
+## 安装
 
-需要 DSH 0.3.0-rc.4 和一个已配置、可用的模型。已在 Linux 的 DSH Web 和 Chromium 上验证。Windows 桌面端的安装方法依据 [DSH 官方说明](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/apps/desktop/README.zh.md#bundled-command-runtime)，尚未在 Windows 实机验证。
+**TabFlow 0.1.0** 适配 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.4**。先在 DSH 里配置好一个可用的模型。
 
-已有 `dsh-tabflow-0.1.0.tgz` 可直接安装，无需解压。也可以从本仓库构建，使用 Node.js 24.22.3+（24.x）或 26.13.1+ 和 npm。
+### 1. 准备安装包
+
+如果已经有 `dsh-tabflow-0.1.0.tgz`，无需解压，直接[选择安装平台](#2-选择安装平台)。
+
+从源码构建需要 Git、npm 和 Node.js（24.x 需 24.22.3 以上，或使用 26.13.1 及以上版本）。运行以下命令后，安装包会出现在仓库根目录。
 
 ```sh
 git clone https://github.com/KazeAlone/dsh-tabflow.git
@@ -21,10 +45,12 @@ npm ci
 npm pack
 ```
 
-### Windows 桌面端
+### 2. 选择安装平台
 
-1. 至少启动过一次 DeepSeek Harness，随后完全退出，包括托盘进程。
-2. 将安装包放在下载目录。打开包含 `DeepSeek Harness.exe` 的安装目录，在该目录打开 PowerShell，使用桌面端自带的命令。若下载目录不同，请替换包路径。
+<details>
+<summary><strong>Windows 桌面端</strong> · 在 PowerShell 中运行桌面版自带的 CLI</summary>
+
+首次使用时，先启动一次桌面版，再完全退出，包括托盘进程。把安装包放在下载目录，然后在包含 `DeepSeek Harness.exe` 的目录打开 PowerShell。若安装包在其他位置，请替换下面的路径。
 
 ```powershell
 $cli = ".\resources\runtime\cli\bin\dsh.cmd"
@@ -32,55 +58,112 @@ $cli = ".\resources\runtime\cli\bin\dsh.cmd"
 & $cli plugin --profile desktop list
 ```
 
-3. 重新启动应用，打开工作区中的会话，点击输入框内模型名称左边的 **TabFlow** 图标，打开右上角开关。
+重新打开桌面版。只有桌面版自带的 CLI 能管理 `desktop` 配置。以上步骤依据 [DSH 官方说明](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/apps/desktop/README.zh.md#bundled-command-runtime)，尚未在 Windows 实机验证。
 
-只有桌面端自带的 CLI 可以管理 desktop 配置。卸载时完全退出应用，在同一 PowerShell 窗口运行 `& $cli plugin --profile desktop remove dsh-tabflow`。
+**卸载**时完全退出应用，在同一 PowerShell 窗口运行 `& $cli plugin --profile desktop remove dsh-tabflow`。
 
-### Web
+</details>
 
-停止当前 Web 服务，在安装包所在目录执行以下命令。
+<details>
+<summary><strong>DSH Web</strong> · 已在 Linux 和 Chromium 上验证</summary>
+
+停止正在运行的 DSH Web 服务，在安装包所在目录执行以下命令。
 
 ```sh
 dsh plugin --profile web add ./dsh-tabflow-0.1.0.tgz
 dsh web
 ```
 
-打开会话，点击模型选择器左边的 **TabFlow** 图标并开启。卸载前先停止服务，再运行 `dsh plugin --profile web remove dsh-tabflow`。
+**卸载**前先停止服务，再运行 `dsh plugin --profile web remove dsh-tabflow`。
 
-## 上手
+</details>
 
-| 操作 | 效果 |
-| --- | --- |
-| 输入至少两个字符，在末尾停顿 | 默认 350 ms 后请求续写 |
-| <kbd>Tab</kbd> | 采纳整条灰字，保留为草稿 |
-| <kbd>→</kbd> | 采纳一个词，剩余部分继续显示 |
-| <kbd>Esc</kbd> | 忽略建议 |
-| <kbd>Alt</kbd> + <kbd>/</kbd> | 手动请求，空草稿时根据最近的回复建议下一句 |
-| 继续输入 | 和建议相符的文字会直接从灰字中扣除，内容不一致时取消旧建议 |
+### 3. 开启补全
 
-- 中文组词、文字选区、光标不在末尾、命令或引用菜单、附件和会话运行期间，TabFlow 会让出输入框。没有可见建议时，Tab 和方向键保留原有行为。
-- 位置不足时，完整建议显示在输入框上方。看不到完整建议时无法采纳。支持浅色、深色和减少动态效果偏好。
-- 可单独开关续写和下一句建议。想控制调用次数，可保留总开关，关闭这两项，仅用快捷键触发。
-- 默认跟随当前会话模型，也可从 DSH 模型列表中单独选择低延迟模型。设置里能看到上一次请求耗时和本次采纳的字符数。停顿时间和模型耗时分别计算。
-- 在「更多设置」里可以调节灰字深浅、Tab 提示和上下文。选「仅当前草稿」会同时停用下一句建议。
+在工作区会话中，点击输入框里模型名称左边的 **TabFlow** 图标，打开面板右上角的开关。
 
-## 数据和费用
+试着输入「请帮我」，停顿一下。看到灰字后按 <kbd>Tab</kbd>，建议会写入草稿，**不会自动发送**。
 
-**默认关闭。** 开启后，未发送的草稿和可选的最近 2 条（默认）或 4 条消息正文会经 DSH 发给所选模型，可能产生费用。选择独立模型时，请确认它可以接收当前项目的内容。TabFlow 只在本机保存偏好设置，不保存草稿、建议或密钥。DSH 和模型服务本身的数据留存取决于各自配置。
+> [!NOTE]
+> 首次安装时补全处于关闭状态。开启后，DSH 默认会将未发送的草稿和最近两条消息发给所选模型，可能产生费用。若只想发送草稿，在「更多设置」→「参考上下文」中选「仅当前草稿」。
 
-- 只提取用户和助手的文本，不提取工具输出、推理块、图片或系统消息。跳过超过 1024 个 UTF-16 单元的草稿，每条历史消息最多 1200 个单元。常见密钥格式会在本地拦截，无法覆盖所有敏感内容。
-- 请求复用 DSH 的模型服务，独立于主对话，不附带工具，也不更改对话的思考设置。优先使用模型支持的 `off`，否则使用适配器列出的最低档。每次最多生成 64 tokens。
-- 主机仅接受所有者的请求，最多同时处理 2 个，每分钟最多 30 个，8 秒超时。改写、失焦、切换会话时取消等待。上游服务可能仍对已经开始的推理计费。
+## 快捷键
 
-## 验证与开发
+| 按键 | 输入框里的变化 |
+| :--- | :--- |
+| <kbd>Tab</kbd> | 采纳整条建议，仍可编辑 |
+| <kbd>→</kbd> | 采纳下一个词或标点，保留后面的灰字 |
+| <kbd>Esc</kbd> | 忽略当前建议 |
+| <kbd>Alt</kbd> + <kbd>/</kbd> | 立即请求建议。草稿为空时，根据最近的回复建议下一句 |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd> 或 <kbd>⌘</kbd> + <kbd>Z</kbd> | 通过 DSH 原生撤销功能撤回刚才的补全 |
+
+**也可以继续打字。** 如果建议是「检查登录流程」，你自己输入「检查」后，灰字就只剩「登录流程」。输入不同的内容时，旧建议会消失。
+
+中文输入法组词、选中文字、光标离开末尾、打开命令或引用菜单、添加附件或助手正在回复时，TabFlow 会暂停。没有可见建议时，Tab 和方向键保留原有功能。
+
+## 设置
+
+| 想要的体验 | 在 TabFlow 面板中调整 |
+| :--- | :--- |
+| 更快看到灰字 | 输入至少两个字符后，默认停顿 350 ms 再请求。可选 200、350、600 或 900 ms |
+| 补全和对话使用不同模型 | 「补全模型」默认跟随当前会话，也可单独选择响应更快的模型 |
+| 只在需要时调用 | 保留总开关，关闭「输入时续写」和「回复后建议下一句」，用 <kbd>Alt</kbd> + <kbd>/</kbd> 触发 |
+| 控制模型能看到的内容 | 「参考上下文」可选最近 2 条、4 条消息或「仅当前草稿」。仅用草稿时停用下一句建议 |
+| 减少视觉干扰 | 在「更多设置」里预览灰字深浅，或隐藏 Tab 键提示 |
+
+下一句建议只在新回复完成、输入框为空且获得焦点时自动请求，至少等待 450 ms。面板显示上一次请求耗时和本次累计采纳的字符数，耗时不含输入停顿。
+
+<details>
+<summary><strong>查看设置面板</strong></summary>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/settings-dark.png">
+    <img src="./docs/settings-light.png" width="382" alt="TabFlow 的模型选择、停顿时间、上下文和灰字预览">
+  </picture>
+</p>
+
+设置会在同一浏览器、同一 DSH 站点的会话之间共享。面板跟随浅色和深色主题，灰字动效遵循系统的减少动态效果偏好。行尾空间不足时，完整建议会移到输入框上方。
+
+</details>
+
+## 数据与费用
+
+TabFlow 在本机只保存偏好设置，不保存草稿、建议或密钥。选择独立补全模型时，请确认该模型可以接收当前项目的内容。DSH 和模型服务各自的数据保留规则仍然适用。
+
+- **发送内容**仅包括当前草稿和所选范围内的用户、助手消息正文。工具输出、推理块、图片和系统消息均排除在外。常见密钥格式会在本地拦截，无法识别所有敏感信息。
+- **调用方式**沿用 DSH 模型服务，补全请求不带工具。优先关闭思考，否则使用适配器列出的最低档，不改变主对话的设置。
+- 修改草稿、离开输入框或切换会话时，TabFlow 会**取消当前请求**。上游服务可能仍对已开始的推理收费。
+
+<details>
+<summary>查看请求限制</summary>
+
+| 项目 | 限制 |
+| :--- | :--- |
+| 草稿与历史消息 | 超过 1024 个 UTF-16 单元的草稿会跳过。每条历史消息最多取末尾 1200 个单元 |
+| 输出 | 每次最多 64 tokens |
+| 权限与频率 | 仅限主机所有者。所有窗口合计最多 2 个并发请求，每分钟最多 30 次 |
+| 超时 | 主机等待上限为 8 秒 |
+
+</details>
+
+## 开发
+
+在仓库根目录安装依赖后，运行以下检查。无需模型密钥。
 
 ```sh
 npm run typecheck
 npm test
 ```
 
-以上检查无需模型密钥。另有两组可选的 Chromium 测试，需要 Python Playwright 和 Chromium。在构建后运行 `python test/ghost.py` 和 `python test/engine.py`。
+可选的浏览器测试需要 Python Playwright 和 Chromium。完成构建后运行 `python test/ghost.py` 和 `python test/engine.py`。
 
-代码独立实现。宿主入口在 [src/index.ts](src/index.ts)，浏览器入口在 [src/client/index.ts](src/client/index.ts)。采纳建议通过 DSH 的草稿版本检查和原生插入接口完成。灰字定位依赖当前版本的输入框 DOM，升级 DSH 后建议复测。
+TabFlow 独立实现，使用 DSH 的草稿版本检查和原生插入接口。灰字定位依赖当前版本的输入框 DOM，升级 DSH 后建议复测。
 
-[MIT](LICENSE) © KazeAlone
+[宿主入口](https://github.com/KazeAlone/dsh-tabflow/blob/main/src/index.ts) · [客户端入口](https://github.com/KazeAlone/dsh-tabflow/blob/main/src/client/index.ts) · [补全逻辑](https://github.com/KazeAlone/dsh-tabflow/blob/main/src/client/engine.ts) · [测试](https://github.com/KazeAlone/dsh-tabflow/tree/main/test/)
+
+---
+
+<p align="center">
+  <a href="./README.en.md">Read in English</a> &nbsp;·&nbsp; <a href="./LICENSE">MIT</a> © KazeAlone
+</p>

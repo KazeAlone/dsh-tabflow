@@ -48,7 +48,10 @@
     "lib/*.d.ts",
     "lib/host",
     "lib/client/*.d.ts",
-    "docs/tabflow.gif",
+    "README.en.md",
+    "docs/tabflow*.gif",
+    "docs/tabflow-banner.svg",
+    "docs/settings-*.png",
     "cordis.patch.yml"
   ],
   "engines": {
