@@ -30,6 +30,7 @@ interface Input {
   queue: unknown[]
 }
 interface Session {
+  openState: string
   running: boolean
   removed: boolean
   subagent: unknown
@@ -72,6 +73,7 @@ function usePreferences() {
 
 export function Composer({ tabflow: services, inputActions, useInput, useSession }: Props) {
   const input = useInput(s => s)
+  const historyReady = useSession(s => s.openState === 'open')
   const running = useSession(s => s.running || s.awaitingFirstTurn || s.pendingSubmissions.length > 0)
   const unavailable = useSession(s => s.removed || s.subagent != null)
   const menu = useSnapshot(services.menu).open
@@ -106,7 +108,8 @@ export function Composer({ tabflow: services, inputActions, useInput, useSession
     }
   })
   useLayoutEffect(() => {
-    if (!options.enabled || unavailable) return
+    // Wait for the durable history page, which can arrive after the editor.
+    if (!options.enabled || unavailable || !historyReady) return
     const editor = button.current?.closest('[data-composer-card]')?.querySelector<HTMLElement>('[data-composer-input]')
     if (!editor) {
       setStatus({ feedback: { title: '没有找到 DSH 输入框，请检查桌面版版本', warning: true } })
@@ -120,7 +123,7 @@ export function Composer({ tabflow: services, inputActions, useInput, useSession
       instance.destroy()
       runtime.current = undefined
     }
-  }, [services.id, inputActions, options.enabled, unavailable])
+  }, [services.id, inputActions, options.enabled, unavailable, historyReady])
   if (unavailable) return null
   return <Panel key={services.id} {...{ button, options, change, status, directory, open, setOpen, load: services.load }}
     predict={services.predict} canTestDisplay={!state.blocked && !state.running && !state.menu && !state.draft}

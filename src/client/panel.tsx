@@ -84,7 +84,7 @@ function Chevron({ back = false }: { back?: boolean }) {
 }
 
 function mode({ next, inline, context }: Settings) {
-  if (next && context) return inline ? '回复后预测下一句，输入时续写草稿。' : '回复结束后，在空白输入框里预测下一句。'
+  if (next && context) return inline ? '自动预测下一句，输入时续写草稿。' : '打开会话或回复结束时，自动预测下一句。'
   if (inline) return '输入时，在光标后显示续写建议。'
   if (!context) return '仅限草稿。请在高级设置中开启续写或允许使用对话。'
   return '手动模式。在空白输入框按 Alt + / 预测下一句。'
@@ -102,7 +102,7 @@ function Advanced({ options, change, directory }: Pick<Props, 'options' | 'chang
   const known = directory.groups.some(g => g.id === model?.provider && g.models.some(m => m.id === model.model))
   return <>
     <div className="tf-group">
-      <div className="tf-row">回复后预测下一句<Switch label="回复后预测下一句" disabled={!context}
+      <div className="tf-row">自动预测下一句<Switch label="自动预测下一句" disabled={!context}
         on={!!context && next} toggle={() => change({ next: !next })} /></div>
       <div className="tf-row">输入时续写<Switch label="输入时续写" on={inline} toggle={() => change({ inline: !inline })} /></div>
       {inline && <div className="tf-row">停顿时间（ms）

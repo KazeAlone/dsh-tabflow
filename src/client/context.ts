@@ -6,6 +6,7 @@ export interface Entry {
     type: string
     seq: number
     data: {
+      inherited?: true
       source?: { kind?: string }
       reason?: { kind?: string }
       content?: unknown
@@ -41,10 +42,13 @@ export function recent(entries: readonly Entry[], count: number) {
     const item = entries[i]
     if (item?.type !== 'event') continue
     const { type, seq, data } = item.event
-    if (type === 'session/end-seed') break
-    if (!ended && type === 'turn/end') {
+    // DSH appends {} when resuming an old chat. Only a fork's inherited
+    // marker separates this session from another session's messages.
+    if (type === 'session/end-seed' && data.inherited) break
+    // Do not borrow an older answer for an unfinished or textless turn.
+    if (type === 'turn/start' || type === 'turn/end') {
+      if (latest === undefined) completed = !ended && type === 'turn/end' && data.reason?.kind === 'completed'
       ended = true
-      completed = latest === undefined && data.reason?.kind === 'completed'
     }
     const assistant = type === 'assistant/message'
     if (!assistant && !(type === 'user/message' && data.source?.kind === 'user')) continue
@@ -59,4 +63,9 @@ export function recent(entries: readonly Entry[], count: number) {
     history.unshift({ role: assistant ? 'assistant' : 'user', text })
   }
   return { history, latest, completed }
+}
+
+/** Use the durable answer sequence, independent of later resume or title events. */
+export function replySequence({ completed, latest, history }: ReturnType<typeof recent>) {
+  if (completed && history.at(-1)?.role === 'assistant' && history.some(item => item.role === 'user')) return latest
 }

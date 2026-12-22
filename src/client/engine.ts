@@ -1,9 +1,16 @@
 import type { PredictionRequest, Prediction } from '../protocol.js'
 import { decideCompletion, type Suggestion } from './completion.js'
-import { canPredict, recent, type Entry } from './context.js'
+import { canPredict, recent, replySequence, type Entry } from './context.js'
 import { createGhost } from './ghost.js'
+import { ReplyCache, type Reply } from './replies.js'
 import { disconnected, displayFailure, modelFailure, noModel, noSuggestion, timeout, type Feedback } from './feedback.js'
 import type { Model, Settings } from './settings.js'
+
+const replies = new ReplyCache()
+
+function autoNext({ options, draft, blocked, menu, running }: State) {
+  return options.next && !!options.context && (running || (!draft && !blocked && !menu))
+}
 
 export interface Span { start: number; end: number; draftRev: number }
 export interface Actions {
@@ -59,14 +66,35 @@ export function attach(
   let expiry: ReturnType<typeof setTimeout> | undefined
   let composing = false
   let previous = read()
-  let pendingNext = previous.running && previous.options.next && !!previous.options.context
+  // Opening a saved draft is not a keystroke, even with inline completion on.
+  const savedDraftRevision = previous.draft ? previous.revision : undefined
+  let opening = !previous.running
+  let pendingNext = autoNext(previous)
   const lastEnd = (state: State) => state.events().findLast(item =>
     item.type === 'event' && item.event.type === 'turn/end')?.event.seq
-  let beforeTurn = pendingNext ? lastEnd(previous) : undefined
+  let beforeTurn = previous.running && pendingNext ? lastEnd(previous) : undefined
   let suppressed: number | undefined
   let acceptedDraft: string | undefined
   let undo: { from: string; to: string } | undefined
   let frame = 0
+
+  function dismissReply(state: State) {
+    if (!state.running && !state.draft && state.options.context && !active?.local) {
+      const seq = replySequence(recent(state.events(), state.options.context))
+      if (seq !== undefined) replies.dismiss(sessionId, seq)
+    }
+    pendingNext = false
+  }
+
+  function restore(state: State, seq: number | undefined) {
+    if (seq === undefined || !state.model) return false
+    const cached = replies.find(sessionId, seq, state.model, state.options.context)
+    if (!cached) return false
+    pendingNext = false
+    suppressed = state.revision
+    if (cached.text) show(state, cached.text)
+    return true
+  }
 
   function forget() {
     clearTimeout(expiry)
@@ -175,13 +203,17 @@ export function attach(
       pendingNext = false
     }
     if (!model) return explain(noModel, manual)
-    const { history, latest, completed } = options.context
-      ? recent(state.events(), options.context)
-      : { history: [], latest: undefined, completed: false }
-    if (!draft && !manual && (!completed || latest === undefined || latest <= (beforeTurn ?? -1))) return
-    if (!draft && (!completed || history.at(-1)?.role !== 'assistant' || !history.some(item => item.role === 'user'))) {
-      if (manual) explain({ title: options.context ? '等待助手回复结束后再试' : '预测下一句需要开启对话上下文' }, true)
-      return
+    const context = recent(options.context ? state.events() : [], options.context)
+    const { history } = context
+    let reply: Reply | undefined
+    if (!draft) {
+      const seq = replySequence(context)
+      if (seq === undefined) {
+        if (manual) explain({ title: options.context ? '等待助手回复结束后再试' : '预测下一句需要开启对话上下文' }, true)
+        return
+      }
+      if (!manual && (seq <= (beforeTurn ?? -1) || restore(state, seq))) return
+      reply = replies.begin(sessionId, seq, model, options.context)
     }
     // A selection or focus change alone should never pay twice for the same draft.
     suppressed = state.revision
@@ -210,8 +242,14 @@ export function attach(
         explain(modelFailure(result.error), pending.manual, elapsed())
         return
       }
-      if (result.value.text?.trim()) show(state, result.value.text, { manual: pending.manual, latency: elapsed() })
-      else explain(noSuggestion(result.value.reason), pending.manual, elapsed())
+      if (result.value.text?.trim()) {
+        if (reply) {
+          const current = recent(read().events(), options.context)
+          if (replySequence(current) !== reply.seq) return
+          reply.text = result.value.text
+        }
+        show(state, result.value.text, { manual: pending.manual, latency: elapsed() })
+      } else explain(noSuggestion(result.value.reason), pending.manual, elapsed())
     } catch {
       if (!controller.signal.aborted) explain(disconnected, pending.manual, elapsed())
     } finally {
@@ -243,7 +281,13 @@ export function attach(
     }
     if (!manual) {
       if (active || timer || suppressed === state.revision) return
-      if (draft ? draft.trim().length < 2 : !options.next || !options.context || !pendingNext) return
+      if (draft) {
+        if (state.revision === savedDraftRevision || draft.trim().length < 2) return
+      } else {
+        if (!options.next || !options.context || !pendingNext || !state.model) return
+        // Only a cache miss waits for the user to settle on a historical chat.
+        if (opening && replies.has(sessionId) && restore(state, replySequence(recent(state.events(), options.context)))) return
+      }
     }
     if (draft && !draft.trim()) {
       if (manual) explain({ title: '请先输入几个字再补全' }, true)
@@ -253,7 +297,7 @@ export function attach(
       clear()
       void request(true)
     } else {
-      timer = setTimeout(() => void request(false), draft ? options.delay : 250)
+      timer = setTimeout(() => void request(false), draft ? options.delay : opening ? 500 : 250)
     }
   }
 
@@ -278,15 +322,24 @@ export function attach(
     const old = previous
     previous = state
     if (state.running && !old.running) {
-      pendingNext = state.options.next && !!state.options.context
+      opening = false
+      pendingNext = autoNext(state)
       beforeTurn = pendingNext ? lastEnd(state) : undefined
     }
-    if ((old.running && !state.running) || state.model?.model !== old.model?.model ||
-        state.model?.provider !== old.model?.provider) suppressed = undefined
-    if ((!state.running && (state.draft || state.blocked || composing || state.menu)) ||
-        !state.options.next || !state.options.context) pendingNext = false
-    const stable = state.model?.model === old.model?.model && state.model?.provider === old.model?.provider
-      && state.options === old.options && !state.blocked && !state.running && !state.menu
+    const sameModel = state.model?.model === old.model?.model && state.model?.provider === old.model?.provider
+    if (!state.running && !old.running && (!sameModel || state.options.next !== old.options.next ||
+        state.options.context !== old.options.context)) {
+      opening = true
+      beforeTurn = undefined
+      pendingNext = autoNext(state)
+      suppressed = undefined
+    }
+    if ((old.running && !state.running) || !sameModel) suppressed = undefined
+    if (!old.draft && state.draft && !state.running && (pendingNext || flight || active?.next || parked?.next)) {
+      dismissReply(old)
+    }
+    if (!autoNext(state) || (!state.running && composing)) pendingNext = false
+    const stable = sameModel && state.options === old.options && !state.blocked && !state.running && !state.menu
     if (stable && state.revision === old.revision && !old.running && !old.blocked && !old.menu) {
       if (state.panelOpen && !old.panelOpen) pause()
       else if (!state.panelOpen && old.panelOpen) afterSelection()
@@ -341,7 +394,7 @@ export function attach(
     if (shortcut) {
       if (!event.repeat) schedule(true)
     } else if (escape && (timer || flight || pendingNext)) {
-      pendingNext = false
+      dismissReply(state)
       suppressed = state.revision
       const handled = flight?.manual
       clear()
@@ -353,6 +406,7 @@ export function attach(
       }, active)
       if (decision.action === 'pass') return
       if (decision.action === 'dismiss') {
+        if (active.next) dismissReply(state)
         suppressed = state.revision
         clear()
       } else {
@@ -374,7 +428,11 @@ export function attach(
   }
 
   editor.addEventListener('keydown', onKey, { capture: true, signal })
-  editor.addEventListener('compositionstart', () => { composing = true; pendingNext = false; clear() }, { signal })
+  editor.addEventListener('compositionstart', () => {
+    composing = true
+    if (pendingNext || flight || active?.next) dismissReply(read())
+    clear()
+  }, { signal })
   editor.addEventListener('compositionend', () => { composing = false; afterSelection() }, { signal })
   editor.addEventListener('focus', afterSelection, { signal })
   editor.addEventListener('blur', pause, { signal })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canPredict, recent } from '../lib/client/context.js'
+import { canPredict, recent, replySequence } from '../lib/client/context.js'
 import { parseSettings, readSettings, storageKey, defaults } from '../lib/client/settings.js'
 
 const text = value => ({ type: 'text', text: value })
@@ -27,9 +27,23 @@ test('only final text from user and assistant is in context', () => {
 
 test('forget inherited or sensitive history, truncate long text without a dangling surrogate', () => {
   const long = '✔🚀' + 'x'.repeat(1199)
-  const result = recent([user('old'), row('session/end-seed', {}), user(long)], 4)
+  const result = recent([user('old'), row('session/end-seed', { inherited: true }), user(long)], 4)
   assert.deepEqual(result.history, [{ role: 'user', text: 'x'.repeat(1199) }])
   assert.equal(recent([user('old'), user('password=demo'), reply(text('ok'))], 4).history.length, 1)
+})
+
+test('a resumed chat keeps its last complete exchange, a fork excludes inherited history', () => {
+  const resume = row('session/end-seed', {}, 19)
+  const fork = row('session/end-seed', { inherited: true }, 20)
+  const chat = [row('turn/start', {}), user('Review'), reply(text('Done')), end('completed')]
+  const resumed = recent([...chat, resume, row('session/title', {}), resume], 2)
+  assert.deepEqual(resumed, recent(chat, 2))
+  assert.equal(replySequence(resumed), 17)
+  assert.deepEqual(recent([...chat, fork, resume], 4).history, [])
+  assert.equal(replySequence(recent([...chat, fork, reply(text('Orphan')), end('completed')], 4)), undefined)
+  for (const more of [[row('turn/start', {})], [end('completed')], [user('Next')], [end('aborted')]]) {
+    assert.equal(replySequence(recent([...chat, resume, ...more, resume], 2)), undefined)
+  }
 })
 
 test('bypass commands, pending references, likely credentials and oversized drafts locally', () => {

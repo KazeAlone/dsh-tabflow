@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <strong>After a reply, press <kbd>Tab</kbd> to draft your follow-up.</strong><br>
+  <strong>Pick up an earlier chat with <kbd>Tab</kbd>.</strong><br>
   TabFlow suggests your next message in the empty DeepSeek Harness composer.
 </p>
 
@@ -30,13 +30,13 @@
 
 ## Install
 
-**TabFlow 0.2.0** targets [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.4**. Set up a working model in DSH before you start.
+**TabFlow 0.2.1** targets [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.4**. Set up a working model in DSH before you start.
 
 ### 1. Get the package
 
-If you have `dsh-tabflow-0.2.0.tgz`, leave it intact and [choose your platform](#2-choose-your-platform).
+If you have `dsh-tabflow-0.2.1.tgz`, leave it intact and [choose your platform](#2-choose-your-platform).
 
-To upgrade, run the same installation command with the new package. Reopen DSH and check for **v0.2.0** under TabFlow → 高级设置 (Advanced settings).
+To upgrade, run the same installation command with the new package. Reopen DSH and check for **v0.2.1** under TabFlow → 高级设置 (Advanced settings).
 
 To build the package from source, use Git, npm and Node.js (24.x starting at 24.22.3, or 26.13.1 and later). The commands below create the archive in the repository root.
 
@@ -56,7 +56,7 @@ Launch DSH Desktop once to initialize its profile, then quit completely, includi
 
 ```powershell
 $cli = ".\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add "$HOME\Downloads\dsh-tabflow-0.2.0.tgz"
+& $cli plugin --profile desktop add "$HOME\Downloads\dsh-tabflow-0.2.1.tgz"
 & $cli plugin --profile desktop list
 ```
 
@@ -72,7 +72,7 @@ Reopen DSH Desktop. Only the CLI bundled with Desktop can manage the `desktop` p
 Stop the running DSH Web server. From the directory containing the package, run the following commands.
 
 ```sh
-dsh plugin --profile web add ./dsh-tabflow-0.2.0.tgz
+dsh plugin --profile web add ./dsh-tabflow-0.2.1.tgz
 dsh web
 ```
 
@@ -82,7 +82,7 @@ dsh web
 
 ### 3. Enable predictions
 
-In a workspace chat, click **TabFlow** just to the left of the model selector. Turn on the switch. Send a message and leave the empty composer focused. After the assistant replies, a suggested next message may appear in gray.
+Click **TabFlow** just to the left of the model selector and turn on the switch. Open a chat that already has an assistant reply and leave the empty composer focused. After half a second, TabFlow will try to suggest a follow-up. You can also wait for a new reply in the current chat.
 
 <p align="center">
   <picture>
@@ -93,10 +93,12 @@ In a workspace chat, click **TabFlow** just to the left of the model selector. T
 
 **Tab adds the suggestion to your draft.** You can edit it before you send it. Start typing your own message to dismiss the whole suggestion. Some replies need no follow-up.
 
+Switch back to a chat to see its cached suggestion immediately. Once you press <kbd>Esc</kbd>, accept the suggestion or start typing, returning to the same reply stays quiet. Press <kbd>Alt</kbd> + <kbd>/</kbd> to request a fresh suggestion.
+
 > [!NOTE]
 > The main switch starts off. Once you turn it on, the default mode predicts follow-ups using the last two messages. Model charges may apply. Unsent drafts stay out of prediction requests by default.
 >
-> Upgrading from 0.1.x preserves the main switch, follow-up preference, model and context limit. It turns off inline completion. If you chose draft-only mode, allow conversation context in Advanced settings to use follow-ups.
+> Upgrading from 0.2.0 keeps your settings. If automatic follow-ups are on, opening an old chat can now trigger a model call. Upgrading from 0.1.x also turns off inline completion. If you chose draft-only mode, allow conversation context in Advanced settings to use follow-ups.
 
 ## Shortcuts
 
@@ -116,8 +118,8 @@ The main panel has a single switch. Open **高级设置** (Advanced settings) to
 
 | Option | Behavior |
 | :--- | :--- |
-| 回复后预测下一句 · Follow-ups | After a new reply, TabFlow waits 250 ms with an empty, focused composer before making one request. Opening an old chat does not trigger a request |
-| 输入时续写 · Inline completion | Off by default. Once enabled, it waits 350 ms after you type at least two characters. Choose 200, 350, 600 or 900 ms |
+| 自动预测下一句 · Automatic follow-ups | TabFlow waits 500 ms when opening an existing chat or 250 ms after a new reply. The composer must be empty and focused. Switching away during the delay cancels the timer |
+| 输入时续写 · Inline completion | Off by default. Opening a saved draft leaves it alone. Once enabled, it waits 350 ms after an edit to a draft of at least two characters. Choose 200, 350, 600 or 900 ms |
 | 参考上下文 · Context | Defaults to the last 2 messages. Select 4 for more context or 仅当前草稿 for draft only. Draft-only mode disables follow-ups |
 | 补全模型 · Prediction model | Follows the chat model by default. Choosing a separate model leaves your main chat unchanged |
 | 灰字深浅 · Opacity and 显示 Tab 提示 · Key hint | Preview both settings here. Long suggestions move above the composer if space runs out |
@@ -137,7 +139,7 @@ The main panel has a single switch. Open **高级设置** (Advanced settings) to
 <details>
 <summary><strong>No suggestion?</strong></summary>
 
-The default mode suggests your next message after a reply. To complete a partial draft, enable 输入时续写. Automatic predictions stay quiet on a timeout, when there is no suggestion, or when the output sounds like an assistant reply.
+Check that the last turn finished successfully and click the empty composer. To complete a partial draft, enable 输入时续写. Automatic predictions stay quiet on cancellation, timeout, empty results and assistant-like replies. Press <kbd>Alt</kbd> + <kbd>/</kbd> to retry.
 
 **高级设置 → 补全检测** (Advanced settings → Diagnostics) shows the last result and duration. **测试灰字** displays a local sample in the empty composer without calling a model. **测试模型** sends only the fixed example shown in the panel, excluding your draft and history. Usage charges may apply.
 
@@ -146,6 +148,7 @@ The default mode suggests your next message after a reply. To complete a partial
 ## Privacy and costs
 
 - TabFlow stores only preferences locally. By default it sends recent user and assistant messages through DSH to the prediction model. **Only enabling inline completion allows TabFlow to send unsent drafts.** Choose a model you trust with your project.
+- Each window keeps the latest suggestion or attempt for up to 128 recent chats in memory. While cached, each reply triggers at most one automatic request with the same model and context settings, even on cancellation or failure. Reloading, restarting or changing the model or context may trigger a new request.
 - Requests use no tools. History excludes tool results, reasoning blocks, images and system messages. Local filters catch common credential formats but can miss sensitive content. DSH and the provider have their own retention policies.
 - TabFlow requests reasoning off when available or uses the lowest advertised setting. Adapter and gateway behavior varies for self-hosted models. Each prediction makes at most one model call. A provider may charge for a canceled request.
 
