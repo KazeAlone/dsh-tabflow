@@ -81,22 +81,37 @@ export function Composer({ tabflow: services, inputActions, useInput, useSession
   const button = useRef<HTMLButtonElement>(null)
   const runtime = useRef<ReturnType<typeof attach> | undefined>(undefined)
   const current = useRef<State | undefined>(undefined)
+  const previewFor = useRef<string | undefined>(undefined)
   const [open, setOpen] = useState(false)
   const state: State = {
     options, menu, running, draft: input.draft, revision: input.draftRev,
-    blocked: unavailable || open || input.phase !== 'plain' || input.occurrences.length > 0 ||
+    panelOpen: open,
+    blocked: unavailable || input.phase !== 'plain' || input.occurrences.length > 0 ||
       input.attachmentIds.length > 0 || input.queue.length > 0,
     model: options.model ?? directory.current,
     events: services.events,
   }
   useLayoutEffect(() => {
+    setOpen(false)
+    previewFor.current = undefined
+  }, [services.id])
+  useLayoutEffect(() => { setStatus({}) }, [services.id, options.enabled, state.model?.provider, state.model?.model])
+  useLayoutEffect(() => {
     current.current = state
     runtime.current?.update()
+    if (!open && previewFor.current !== undefined) {
+      const requested = previewFor.current
+      previewFor.current = undefined
+      if (requested === services.id) runtime.current?.testDisplay()
+    }
   })
   useLayoutEffect(() => {
     if (!options.enabled || unavailable) return
     const editor = button.current?.closest('[data-composer-card]')?.querySelector<HTMLElement>('[data-composer-input]')
-    if (!editor) return
+    if (!editor) {
+      setStatus({ feedback: { title: '没有找到 DSH 输入框，请检查桌面版版本', warning: true } })
+      return
+    }
     const instance = attach(editor, services.id, inputActions, () => current.current!, services.predict, delta => {
       setStatus(last => ({ ...last, ...delta, accepted: (last.accepted ?? 0) + (delta.accepted ?? 0) }))
     })
@@ -106,8 +121,8 @@ export function Composer({ tabflow: services, inputActions, useInput, useSession
       runtime.current = undefined
     }
   }, [services.id, inputActions, options.enabled, unavailable])
-  useEffect(() => { setStatus({}) }, [services.id, options.enabled])
-
   if (unavailable) return null
-  return <Panel {...{ button, options, change, status, directory, open, setOpen, load: services.load }} />
+  return <Panel key={services.id} {...{ button, options, change, status, directory, open, setOpen, load: services.load }}
+    predict={services.predict} canTestDisplay={!state.blocked && !state.running && !state.menu && !state.draft}
+    testDisplay={() => { previewFor.current = services.id }} />
 }

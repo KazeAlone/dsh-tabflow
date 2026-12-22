@@ -30,11 +30,13 @@
 
 ## Install
 
-**TabFlow 0.1.0** targets [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.4**. Set up a working model in DSH before you start.
+**TabFlow 0.1.1** targets [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.4**. Set up a working model in DSH before you start.
 
 ### 1. Get the package
 
-If you have `dsh-tabflow-0.1.0.tgz`, leave it intact and [choose your platform](#2-choose-your-platform).
+If you have `dsh-tabflow-0.1.1.tgz`, leave it intact and [choose your platform](#2-choose-your-platform).
+
+To upgrade, run the same installation command with the new package. Reopen DSH and check for **v0.1.1** at the top of the TabFlow panel.
 
 To build the package from source, use Git, npm and Node.js (24.x starting at 24.22.3, or 26.13.1 and later). The commands below create the archive in the repository root.
 
@@ -54,7 +56,7 @@ Launch DSH Desktop once to initialize its profile, then quit completely, includi
 
 ```powershell
 $cli = ".\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add "$HOME\Downloads\dsh-tabflow-0.1.0.tgz"
+& $cli plugin --profile desktop add "$HOME\Downloads\dsh-tabflow-0.1.1.tgz"
 & $cli plugin --profile desktop list
 ```
 
@@ -70,7 +72,7 @@ Reopen DSH Desktop. Only the CLI bundled with Desktop can manage the `desktop` p
 Stop the running DSH Web server. From the directory containing the package, run the following commands.
 
 ```sh
-dsh plugin --profile web add ./dsh-tabflow-0.1.0.tgz
+dsh plugin --profile web add ./dsh-tabflow-0.1.1.tgz
 dsh web
 ```
 
@@ -86,6 +88,14 @@ Try typing “Review the login flow” and pause. Press <kbd>Tab</kbd> to add th
 
 > [!NOTE]
 > TabFlow starts disabled. Once enabled, DSH sends your unsent draft and, by default, the last two messages to the selected model. Usage charges may apply. To send only the draft, choose **更多设置** (More settings) → **参考上下文** (Context) → **仅当前草稿** (Draft only).
+
+### No gray text?
+
+The time in milliseconds is the duration of the last request. Read the result beside it, then open **补全检测** (Diagnostics).
+
+1. **测试灰字** (Test display) works in an empty, editable composer. The panel closes and a local sample appears in gray. Press <kbd>Esc</kbd> to clear it. This test makes no model request.
+2. **测试模型** (Test model) sends only the fixed example shown in the panel, excluding your draft and history. Usage charges may apply. A successful completion appears in color at the end of the example. If the model returns only reasoning or hits the output limit, check whether your server supports disabling reasoning or select a separate non-reasoning model.
+3. Return to the composer and type “Check the login flow, especially”. With the cursor at the end, press <kbd>Alt</kbd> + <kbd>/</kbd> to request a suggestion. The model may skip some prompts.
 
 ## Shortcuts
 

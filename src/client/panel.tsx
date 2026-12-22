@@ -1,8 +1,11 @@
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import type { Status } from './engine.js'
+import type { Predict, Status } from './engine.js'
+import { Diagnostics } from './diagnostics.js'
 import type { Settings, Model } from './settings.js'
 import type { Directory } from './view.js'
 import { style } from './style.js'
+
+declare const __TABFLOW_VERSION__: string
 
 interface Props {
   options: Settings
@@ -13,6 +16,9 @@ interface Props {
   open: boolean
   setOpen(value: boolean): void
   load(): void
+  predict: Predict
+  canTestDisplay: boolean
+  testDisplay(): void
 }
 
 function Switch({ label, on, toggle, disabled }: {
@@ -32,14 +38,19 @@ function Mark() {
 
 const idOf = (route: Model) => JSON.stringify([route.provider, route.model])
 
-export function Panel({ button, options, status, change, directory, load, open, setOpen }: Props) {
+export function Panel({ button, options, status, change, directory, load, open, setOpen,
+  predict, canTestDisplay, testDisplay }: Props) {
   const id = useId()
   const panel = useRef<HTMLDivElement>(null)
   const [detail, setDetail] = useState(false)
+  const [checking, setChecking] = useState(false)
   const { enabled, inline, next, showKey, context, model, delay, opacity } = options
   const route = model ?? directory.current
   const known = directory.groups.some(g => g.id === model?.provider && g.models.some(m => m.id === model.model))
-  const label = enabled ? status.hint || (status.loading ? '正在补全' : '已开启') : '点击开启输入补全'
+  const label = enabled ? (status.loading ? '正在补全' : status.feedback?.title ?? '已开启') : '点击开启输入补全'
+  const info = status.loading ? '正在补全…' : status.feedback?.title ?? (status.accepted
+    ? '本次已少打 ' + status.accepted + ' 个字'
+    : inline || next ? '建议只写入草稿，不会自动发送' : '手动模式 · 按 Alt + / 请求补全')
   useLayoutEffect(() => {
     if (!open) return
     const box = panel.current!
@@ -68,7 +79,7 @@ export function Panel({ button, options, status, change, directory, load, open, 
   return <>
     <style>{style}</style>
     <button ref={button} type="button" className="tf-trigger" popoverTarget={id}
-      data-state={!enabled ? 'off' : status.loading ? 'loading' : status.hint ? 'notice' : 'on'}
+      data-state={!enabled ? 'off' : status.loading ? 'loading' : status.feedback?.warning ? 'notice' : 'on'}
       title={'TabFlow · ' + label} aria-label="TabFlow" aria-expanded={open}>
       <Mark />
     </button>
@@ -77,16 +88,24 @@ export function Panel({ button, options, status, change, directory, load, open, 
         const visible = event.newState === 'open'
         setOpen(visible)
         if (visible) load()
+        else setChecking(false)
       }}>
       <div className="tf-row tf-title">
-        <span className="tf-name"><Mark />TabFlow</span>
+        <span className="tf-name"><Mark />TabFlow<small>v{__TABFLOW_VERSION__}</small></span>
         <Switch label="启用 TabFlow" on={enabled} toggle={() => change({ enabled: !enabled })} />
       </div>
-      <div className="tf-info">
-        <span>{!enabled ? '开启后按 Tab 采纳灰字，发送前仍可编辑' :
-          status.hint || (status.accepted ? '本次已少打 ' + status.accepted + ' 个字' : '建议只写入草稿，不会自动发送')}</span>
-        {enabled && !status.hint && status.latency != null && <span title="上次请求耗时">{status.latency} ms</span>}
+      <div className="tf-info" role="status">
+        <span>{enabled ? info : '开启后按 Tab 采纳灰字，发送前仍可编辑'}</span>
+        {enabled && status.latency != null && <span title="上次请求耗时">{status.latency} ms</span>}
       </div>
+      {enabled && status.feedback?.detail && <div className="tf-note">{status.feedback.detail}</div>}
+      {enabled && <button className="tf-row tf-check-toggle" type="button" aria-expanded={checking}
+        onClick={() => { setChecking(!checking); setDetail(false) }}>
+        补全检测 <span aria-hidden="true">{checking ? '−' : '+'}</span>
+      </button>}
+      {open && checking && enabled && <Diagnostics key={route ? idOf(route) : ''} model={route}
+        predict={predict} canTestDisplay={canTestDisplay}
+        testDisplay={() => { testDisplay(); panel.current?.hidePopover() }} />}
       {(!enabled || detail) && <div className="tf-sample" aria-label="补全预览">
         帮我检查<span style={{ opacity }}>登录流程的异常分支</span>{showKey && <kbd>Tab</kbd>}
       </div>}
@@ -116,7 +135,7 @@ export function Panel({ button, options, status, change, directory, load, open, 
               onClick={() => change({ delay: ms })}>{ms}</button>)}
           </div>
         </div>
-        <button type="button" className="tf-row tf-more" aria-expanded={detail} onClick={() => setDetail(!detail)}>
+        <button type="button" className="tf-row tf-more" aria-expanded={detail} onClick={() => { setDetail(!detail); setChecking(false) }}>
           更多设置 <span aria-hidden="true">{detail ? '−' : '+'}</span>
         </button>
         {detail && <>

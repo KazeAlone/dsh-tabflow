@@ -28,7 +28,7 @@ fixture = """<!doctype html><html lang="zh-CN"><style>
 module = Path(__file__).resolve().parents[1] / "lib/client/ghost.js"
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=which("chromium"))
-    page = browser.new_page(reduced_motion="reduce")
+    page = browser.new_page(reduced_motion="reduce", device_scale_factor=1.25)
     page.set_content(fixture)
     page.evaluate("""async source => {
       const url = URL.createObjectURL(new Blob([source], {type: 'text/javascript'}))
@@ -71,14 +71,37 @@ with sync_playwright() as pw:
     assert page.evaluate("layer().firstChild.style.opacity === '0.48'")
     assert page.evaluate("[size(), editor.innerHTML, getSelection().anchorOffset]") == before
 
-    page.evaluate("port.scrollTop = 0")
-    page.wait_for_function("!ghost.visible")
+    # Check synchronously, before the browser has dispatched the scroll event.
+    assert page.evaluate("port.scrollTop = 0, !ghost.visible")
+    page.wait_for_function("!layer()")
     page.evaluate("port.scrollTop = port.scrollHeight")
     page.wait_for_function("ghost.visible && aligned()")
+
+    # CSS zoom and monitor scaling are independent. The last line is flush
+    # with the bottom of the scrollport in the docked DSH composer.
+    for zoom in [0.8, 1.25, 1.5, 1]:
+        page.evaluate("""zoom => {
+          ghost.hide()
+          document.documentElement.style.zoom = zoom
+          editor.style.padding = '4px 8px 0 14px'
+          card.style.font = '18px/28px Arial, sans-serif'
+          port.scrollTop = port.scrollHeight
+        }""", zoom)
+        before = page.evaluate("size()")
+        assert page.evaluate("ghost.show(' 的边界条件') && ghost.visible && aligned()")
+        assert page.evaluate("size()") == before
+
     page.evaluate("card.style.width = '180px'")
     page.wait_for_function("layer()?.dataset.tabflowGhost === 'overflow'")
     assert page.evaluate("anchor.contains(layer()) && layer().scrollWidth <= layer().clientWidth")
     assert page.evaluate("!ghost.show('太长'.repeat(200)) && !ghost.visible")
+    page.evaluate("card.style.transform = 'translateX(100vw)'")
+    assert page.evaluate("!ghost.show('建议') && !ghost.visible")
+    page.evaluate("card.style.transform = ''; card.style.visibility = 'hidden'")
+    assert page.evaluate("!ghost.show('建议') && !ghost.visible")
+    page.evaluate("card.style.visibility = ''; card.style.width = '440px'")
+    page.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    assert page.evaluate("!layer() && !ghost.visible")
     page.evaluate("ghost.destroy()")
     page.set_viewport_size({"width": 900, "height": 600})
     assert page.evaluate("!layer()")

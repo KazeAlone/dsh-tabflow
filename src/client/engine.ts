@@ -2,6 +2,7 @@ import type { PredictionRequest, Prediction } from '../protocol.js'
 import { decideCompletion, type Suggestion } from './completion.js'
 import { canPredict, recent, type Entry } from './context.js'
 import { createGhost } from './ghost.js'
+import { disconnected, displayFailure, modelFailure, noModel, noSuggestion, timeout, type Feedback } from './feedback.js'
 import type { Model, Settings } from './settings.js'
 
 export interface Span { start: number; end: number; draftRev: number }
@@ -11,11 +12,13 @@ export interface Actions {
 }
 export type Result = { ok: true; value: Prediction } | { ok: false; error: { code: string; message: string } }
 export type Predict = (request: PredictionRequest, signal: AbortSignal) => Promise<Result>
-export interface Status { loading?: boolean; hint?: string; accepted?: number; latency?: number }
+export interface Status { loading?: boolean; feedback?: Feedback; accepted?: number; latency?: number }
+type Preview = Suggestion & { revision: number; local: boolean }
 export interface State {
   draft: string
   revision: number
   blocked: boolean
+  panelOpen?: boolean
   running: boolean
   menu: boolean
   model: Model | null
@@ -44,7 +47,9 @@ export function attach(
   const { signal } = listeners
   let timer: ReturnType<typeof setTimeout> | undefined
   let flight: AbortController | undefined
-  let active: (Suggestion & { revision: number }) | undefined
+  let active: Preview | undefined
+  let parked: Preview | undefined
+  let expiry: ReturnType<typeof setTimeout> | undefined
   let composing = false
   let previous = read()
   let pendingNext = previous.running
@@ -54,7 +59,13 @@ export function attach(
   let undo: { from: string; to: string } | undefined
   let frame = 0
 
-  function clear() {
+  function forget() {
+    clearTimeout(expiry)
+    parked = undefined
+  }
+
+  function clear(keepPreview = false) {
+    if (!keepPreview) forget()
     if (frame) cancelAnimationFrame(frame)
     frame = 0
     clearTimeout(timer)
@@ -62,14 +73,25 @@ export function attach(
     if (flight) {
       flight.abort()
       flight = undefined
-      report({ loading: false })
+      report({ loading: false, feedback: undefined, latency: undefined })
     }
     active = undefined
     ghost.hide()
   }
 
+  // Opening settings blurs the editor. Retain only a preview that was already
+  // shown, for one unchanged draft, so refocusing costs no extra model call.
+  function pause() {
+    if (active && !active.local && ghost.visible) {
+      forget()
+      parked = active
+      expiry = setTimeout(forget, 30_000)
+    }
+    clear(true)
+  }
+
   function eligible(state: State, span: Span) {
-    return !signal.aborted && state.options.enabled && !state.blocked && !state.menu && !composing
+    return !signal.aborted && state.options.enabled && !state.blocked && !state.panelOpen && !state.menu && !composing
       && !state.running && state.revision === span.draftRev && !doc.hidden && doc.activeElement === editor
       && !editor.matches('[aria-disabled=true],[aria-haspopup],[data-composer-composing],[data-composer-chip-selected]')
       && !editor.style.getPropertyValue('--dsh-composer-hint')
@@ -77,9 +99,40 @@ export function attach(
       && canPredict(state.draft)
   }
 
-  function show(state: State, suffix: string) {
-    active = { sessionId, prefix: state.draft, suffix, revision: state.revision }
-    ghost.show(suffix, state.options)
+  function show(state: State, suffix: string, local = false) {
+    if (!ghost.show(suffix, state.options)) {
+      active = undefined
+      ghost.hide()
+      report({ feedback: displayFailure })
+      return
+    }
+    active = { sessionId, prefix: state.draft, suffix, revision: state.revision, local }
+    report({ feedback: { title: local ? '本地测试灰字已显示' : '上次已显示灰字' } })
+  }
+
+  function testDisplay() {
+    clear()
+    const state = read()
+    if (state.draft || state.blocked || state.running || state.menu || state.panelOpen || !state.options.enabled) {
+      report({ feedback: { title: '请在空白、可编辑的输入框中测试' }, latency: undefined })
+      return
+    }
+    pendingNext = false
+    suppressed = state.revision
+    report({ feedback: undefined, latency: undefined })
+    editor.focus({ preventScroll: true })
+    // Give DSH one frame to restore the native selection after the popover closes.
+    if (frame) cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      const now = read()
+      if (now.revision !== state.revision || now.draft) return
+      if (!eligible(now, actions.captureInsertion())) {
+        report({ feedback: { title: '无法定位输入光标，请点击空白输入框后再试', warning: true } })
+        return
+      }
+      show(now, '这是一条本地补全测试。', true)
+    })
   }
 
   async function request(manual: boolean) {
@@ -87,14 +140,14 @@ export function attach(
     const state = read()
     const { draft, model, options } = state
     if (!eligible(state, actions.captureInsertion())) return
-    if (!model) return report({ hint: '请先在 DSH 中选择模型' })
+    if (!model) return report({ feedback: noModel, latency: undefined })
     const { history, latest, completed } = options.context
       ? recent(state.events(), options.context)
       : { history: [], latest: undefined, completed: false }
     if (!draft) pendingNext = false
     if (!draft && !manual && (!completed || latest === undefined || latest <= (beforeTurn ?? -1))) return
     if (!draft && history.at(-1)?.role !== 'assistant') {
-      if (manual) report({ hint: '下一句需要最近的对话内容' })
+      if (manual) report({ feedback: { title: '下一句需要最近的对话内容' }, latency: undefined })
       return
     }
     // A selection or focus change alone should never pay twice for the same draft.
@@ -102,26 +155,26 @@ export function attach(
     const controller = new AbortController()
     flight = controller
     const started = performance.now()
-    const timeout = setTimeout(() => {
+    const deadline = setTimeout(() => {
       if (flight !== controller) return
       clear()
-      report({ hint: '响应超时，试试更快的补全模型' })
+      report({ feedback: timeout })
     }, 9000)
-    report({ loading: true, hint: '' })
+    report({ loading: true, feedback: undefined, latency: undefined })
     try {
-      const result = await predict({ ...model, draft, history }, controller.signal)
+      const result = await predict({ provider: model.provider, model: model.model, draft, history }, controller.signal)
       if (controller.signal.aborted || state.revision !== read().revision || !eligible(read(), actions.captureInsertion())) return
       if (!result.ok) {
-        report({ hint: result.error.code.startsWith('tabflow/') ? result.error.message : '补全服务不可用，请检查连接和权限' })
+        report({ feedback: modelFailure(result.error) })
         return
       }
       report({ latency: Math.round(performance.now() - started) })
-      if (result.value.text) show(state, result.value.text)
-      else if (manual) report({ hint: '暂时没有合适的建议' })
+      if (result.value.text?.trim()) show(state, result.value.text)
+      else report({ feedback: noSuggestion(result.value.reason) })
     } catch {
-      if (!controller.signal.aborted) report({ hint: '未能连接到 TabFlow，请检查插件状态' })
+      if (!controller.signal.aborted) report({ feedback: disconnected })
     } finally {
-      clearTimeout(timeout)
+      clearTimeout(deadline)
       if (flight === controller) {
         flight = undefined
         report({ loading: false })
@@ -150,7 +203,14 @@ export function attach(
     if (signal.aborted || frame) return
     frame = requestAnimationFrame(() => {
       frame = 0
-      if (!eligible(read(), actions.captureInsertion())) clear()
+      const state = read()
+      if (doc.activeElement !== editor || state.panelOpen) return pause()
+      if (!eligible(state, actions.captureInsertion())) clear()
+      else if (parked && parked.revision === state.revision && parked.prefix === state.draft) {
+        const suffix = parked.suffix
+        forget()
+        show(state, suffix)
+      }
       else schedule()
     })
   }
@@ -170,12 +230,17 @@ export function attach(
     if (state.draft && !state.running) pendingNext = false
     const stable = state.model?.model === old.model?.model && state.model?.provider === old.model?.provider
       && state.options === old.options && !state.blocked && !state.running && !state.menu
-    if (stable && state.revision === old.revision && !old.running && !old.blocked && !old.menu) return
+    if (stable && state.revision === old.revision && !old.running && !old.blocked && !old.menu) {
+      if (state.panelOpen && !old.panelOpen) pause()
+      else if (!state.panelOpen && old.panelOpen) afterSelection()
+      return
+    }
 
+    const local = active?.local
     const candidate = stable && active && state.draft.length > active.prefix.length
       ? active.prefix + active.suffix : undefined
     clear()
-    if (!stable && (state.blocked || state.running || state.menu)) return
+    if (state.blocked || state.running || state.menu || state.panelOpen) return
     // An undo is an explicit return to the user's text. Don't immediately
     // buy and display the same suggestion again.
     if (state.draft === acceptedDraft || (old.draft === undo?.from && state.draft === undo.to)) {
@@ -185,7 +250,7 @@ export function attach(
     acceptedDraft = undefined
     if (candidate?.startsWith(state.draft) && !composing && doc.activeElement === editor && canPredict(state.draft)) {
       const rest = candidate.slice(state.draft.length)
-      if (rest.trim()) show(state, rest)
+      if (rest.trim()) show(state, rest, local)
       else suppressed = state.revision
     }
     afterSelection()
@@ -213,6 +278,7 @@ export function attach(
         suppressed = state.revision
         clear()
       } else {
+        const local = active.local
         const added = decision.draft.slice(state.draft.length)
         acceptedDraft = decision.draft === active.prefix + active.suffix ? decision.draft : undefined
         undo = { from: decision.draft, to: state.draft }
@@ -222,7 +288,7 @@ export function attach(
           clear()
           return
         }
-        report({ accepted: Array.from(added).length })
+        if (!local) report({ accepted: Array.from(added).length, feedback: undefined })
       }
     }
     event.preventDefault()
@@ -233,11 +299,11 @@ export function attach(
   editor.addEventListener('compositionstart', () => { composing = true; clear() }, { signal })
   editor.addEventListener('compositionend', () => { composing = false; afterSelection() }, { signal })
   editor.addEventListener('focus', afterSelection, { signal })
-  editor.addEventListener('blur', clear, { signal })
+  editor.addEventListener('blur', pause, { signal })
   doc.addEventListener('selectionchange', () => {
     if (doc.activeElement === editor) afterSelection()
   }, { signal })
-  doc.addEventListener('visibilitychange', () => doc.hidden ? clear() : afterSelection(), { signal })
+  doc.addEventListener('visibilitychange', () => doc.hidden ? pause() : afterSelection(), { signal })
   afterSelection()
-  return { update, destroy() { listeners.abort(); clear(); ghost.destroy() } }
+  return { update, testDisplay, destroy() { listeners.abort(); clear(); ghost.destroy() } }
 }

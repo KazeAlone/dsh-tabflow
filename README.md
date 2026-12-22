@@ -30,11 +30,13 @@
 
 ## 安装
 
-**TabFlow 0.1.0** 适配 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.4**。先在 DSH 里配置好一个可用的模型。
+**TabFlow 0.1.1** 适配 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.4**。先在 DSH 里配置好一个可用的模型。
 
 ### 1. 准备安装包
 
-如果已经有 `dsh-tabflow-0.1.0.tgz`，无需解压，直接[选择安装平台](#2-选择安装平台)。
+如果已经有 `dsh-tabflow-0.1.1.tgz`，无需解压，直接[选择安装平台](#2-选择安装平台)。
+
+从旧版升级时，用新版安装包再执行一次下方对应平台的安装命令即可。重新打开 DSH 后，确认 TabFlow 面板顶部显示 **v0.1.1**。
 
 从源码构建需要 Git、npm 和 Node.js（24.x 需 24.22.3 以上，或使用 26.13.1 及以上版本）。运行以下命令后，安装包会出现在仓库根目录。
 
@@ -54,7 +56,7 @@ npm pack
 
 ```powershell
 $cli = ".\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add "$HOME\Downloads\dsh-tabflow-0.1.0.tgz"
+& $cli plugin --profile desktop add "$HOME\Downloads\dsh-tabflow-0.1.1.tgz"
 & $cli plugin --profile desktop list
 ```
 
@@ -70,7 +72,7 @@ $cli = ".\resources\runtime\cli\bin\dsh.cmd"
 停止正在运行的 DSH Web 服务，在安装包所在目录执行以下命令。
 
 ```sh
-dsh plugin --profile web add ./dsh-tabflow-0.1.0.tgz
+dsh plugin --profile web add ./dsh-tabflow-0.1.1.tgz
 dsh web
 ```
 
@@ -86,6 +88,14 @@ dsh web
 
 > [!NOTE]
 > 首次安装时补全处于关闭状态。开启后，DSH 默认会将未发送的草稿和最近两条消息发给所选模型，可能产生费用。若只想发送草稿，在「更多设置」→「参考上下文」中选「仅当前草稿」。
+
+### 没有看到灰字？
+
+面板里的毫秒数是上一次请求的耗时。先看旁边的结果说明，再展开 **补全检测**。
+
+1. **测试灰字**。在空白、可编辑的聊天框里测试。面板会收起，输入框里应出现「这是一条本地补全测试。」这行灰字。按 <kbd>Esc</kbd> 清除。此操作不请求模型。
+2. **测试模型**。只向补全模型发送面板里的固定示例，不带草稿和历史，可能产生费用。成功时，示例末尾会出现彩色续写。若只返回思考内容或输出被截断，检查自部署服务是否支持关闭思考，或单独选择非推理模型。
+3. 回到输入框，输入「帮我检查登录流程，尤其是」，确认输入法已上屏，光标在末尾。按 <kbd>Alt</kbd> + <kbd>/</kbd> 手动请求。模型可能对某个开头不给建议。
 
 ## 快捷键
 

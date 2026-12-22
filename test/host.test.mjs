@@ -78,7 +78,7 @@ test('next turn requires an assistant reply, suppresses echoes, and supports ada
   assert.ok(!('reasoningEffort' in calls[0]))
   assert.equal((await request({ ...input, history: history.slice(0, 1) })).error.code, 'tabflow/invalid')
   const echo = mount(() => [delta('检查一下'), finish])
-  assert.equal((await echo.request(input)).value.text, '')
+  assert.deepEqual((await echo.request(input)).value, { text: '', reason: 'echo' })
 })
 
 test('suffixes keep word boundaries and omit draft echoes, control text, multiline or truncated results', async () => {
@@ -86,6 +86,13 @@ test('suffixes keep word boundaries and omit draft echoes, control text, multili
     ['Write', ' tests', ' tests'],
     ['Write ', ' tests', 'tests'],
     ['帮我', '帮我检查一下', '检查一下'],
+    ['帮我', '\r\n  “帮我检查一下”  \n', '检查一下'],
+    ['帮我', '  帮我检查一下', '检查一下'],
+    ['帮我', '<think>\n\n</think>\n\n检查一下', '检查一下'],
+    ['帮我', '<think>private</think>检查一下', '检查一下'],
+    ['Write', '<thinking>private</thinking> tests', ' tests'],
+    ['Write', '\n\n"Write tests"\n', ' tests'],
+    ['Write', '\n tests\r\n', ' tests'],
     ['帮我', '补充\n测试', ''],
     ['帮我', '测试\u202E', ''],
     ['帮我', 'NO_SUGGESTION', ''],
@@ -96,7 +103,55 @@ test('suffixes keep word boundaries and omit draft echoes, control text, multili
     assert.equal((await request({ ...payload, draft })).value.text, expected)
   }
   const limited = mount(() => [delta('partial'), { type: 'finish', reason: { kind: 'max-tokens' } }])
-  assert.equal((await limited.request()).value.text, '')
+  assert.deepEqual((await limited.request()).value, { text: '', reason: 'truncated' })
+})
+
+test('closed text blocks supersede their own deltas and preserve order without exposing thinking', async () => {
+  const { request, calls } = mount(() => [
+    { type: 'block-start', index: 0, blockType: 'reasoning' },
+    { type: 'block-end', index: 0, block: { type: 'reasoning', text: 'private' } },
+    { type: 'block-start', index: 1, blockType: 'text' },
+    { type: 'text-delta', index: 1, text: '登录' },
+    { type: 'block-end', index: 1, block: { type: 'text', text: '登录页' } },
+    { type: 'text-delta', index: 1, text: 'late' },
+    { type: 'block-end', index: 2, block: { type: 'text', text: '的边界情况' } },
+    finish,
+  ], { reasoning: { efforts: [{ id: 'low' }, { id: 'high' }] } })
+  assert.deepEqual(await request(), { ok: true, value: { text: '登录页的边界情况' } })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].reasoningEffort, 'low')
+})
+
+test('unusable predictions return a fixed non-sensitive reason without retrying', async () => {
+  const limited = { type: 'finish', reason: { kind: 'max-tokens' } }
+  const failed = code => ({ type: 'finish', reason: { kind: 'error', failure: { code, message: 'private' } } })
+  for (const [reason, chunks] of [
+    ['declined', [delta('\n  “NO_SUGGESTION”'), finish]],
+    ['declined', [failed('CONTENT_REFUSED')]],
+    ['empty', [finish]],
+    ['empty', [delta('  \n'), finish]],
+    ['empty', [failed('EMPTY_RESPONSE')]],
+    ['reasoning', [{ type: 'reasoning-delta', text: 'private', index: 0 }, limited]],
+    ['reasoning', [{ type: 'usage', usage: { outputTokens: 64, reasoningTokens: 64 } }, finish]],
+    ['reasoning', [delta('<think>private</think>'), finish]],
+    ['reasoning', [delta('<think>private'), finish]],
+    ['reasoning', [delta('<think>private</analysis>answer'), finish]],
+    ['reasoning', [delta('<think><think>private</think>still private</think>answer'), finish]],
+    ['reasoning', [delta('<think>private</think>answer<think>'), finish]],
+    ['reasoning', [delta('private</think>'), limited]],
+    ['filtered', [delta('“private\nsecond line”'), finish]],
+    ['filtered', [delta('助手：private'), finish]],
+    ['filtered', [{ type: 'block-start', index: 0, blockType: 'reasoning' }, delta('private'), finish]],
+    ['filtered', [delta('\u202Eprivate'), finish]],
+    ['filtered', [delta('private'), { type: 'tool-call-delta' }, finish]],
+    ['filtered', [delta('private'), { type: 'finish', reason: { kind: 'tool-calls' } }]],
+    ['echo', [delta('  “帮我检查”'), finish]],
+    ['truncated', [delta('private'), limited]],
+  ]) {
+    const { request, calls } = mount(() => chunks)
+    assert.deepEqual(await request(), { ok: true, value: { text: '', reason } })
+    assert.equal(calls.length, 1)
+  }
 })
 
 test('rejects invalid and oversized inputs before any provider work', async () => {

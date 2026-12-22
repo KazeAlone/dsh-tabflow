@@ -37,7 +37,18 @@ export const style: string = `
 .tf-panel .tf-title{min-height:24px}
 .tf-panel .tf-name{font-size:16px;font-weight:620;letter-spacing:-.45px;display:flex;align-items:center;gap:7px}
 .tf-panel .tf-name svg{color:var(--tf-accent);width:21px;height:21px}
+.tf-panel .tf-name small{font:400 11px system-ui;letter-spacing:0;color:var(--tf-muted)}
 .tf-panel .tf-info,.tf-panel .tf-note{color:var(--tf-muted);font-size:12px;line-height:1.55;min-height:0;margin-top:6px}
+.tf-panel .tf-info span + span{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tf-panel button.tf-check-toggle{color:var(--tf-accent);min-height:28px;margin-top:4px}
+.tf-panel .tf-checks{padding:8px 12px 12px;background:var(--tf-soft);border-radius:12px}
+.tf-panel .tf-checks strong{font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tf-panel .tf-checks button{flex:none;background:var(--tf-soft);padding:4px 10px;color:var(--tf-accent);border-radius:8px;font-size:12px}
+.tf-panel .tf-checks button:hover:not(:disabled){background:var(--tf-line)}
+.tf-panel .tf-checks .tf-note{margin:1px 0 6px}
+.tf-panel .tf-checks .tf-sample{background:var(--dsw-specific-input-major,Canvas);overflow-wrap:anywhere}
+.tf-panel .tf-checks .tf-sample span{color:var(--tf-accent)}
+.tf-panel .tf-check-toggle + .tf-group{margin-top:5px}
 .tf-panel .tf-sample{border-radius:10px;background:var(--tf-soft);padding:9px 12px;margin-top:10px}
 .tf-panel .tf-sample kbd{margin-left:8px;color:var(--tf-muted)}
 .tf-panel .tf-group{border-block:1px solid var(--tf-line);margin:13px 0 7px;padding:6px 0}
@@ -54,8 +65,8 @@ export const style: string = `
 .tf-panel button:disabled{cursor:default;opacity:.38}
 .tf-panel select{max-width:58%;font-size:12px;outline-offset:3px;text-overflow:ellipsis;text-align:end;color:var(--tf-muted)}
 .tf-panel option,.tf-panel optgroup{color:CanvasText;background:Canvas}
-.tf-panel .tf-more{width:100%; color:var(--tf-muted)}
-.tf-panel .tf-more span{font:400 17px/1 system-ui;width:24px}
+.tf-panel :is(.tf-more,.tf-check-toggle){width:100%; color:var(--tf-muted)}
+.tf-panel :is(.tf-more,.tf-check-toggle) span{font:400 17px/1 system-ui;width:24px}
 .tf-panel .tf-more:hover,.tf-panel select:hover{color:var(--tf-accent)}
 .tf-panel input{width:48%; accent-color:var(--tf-accent)}
 .tf-panel .tf-segments{background:var(--tf-soft); padding:3px; border-radius:9px;display:flex}

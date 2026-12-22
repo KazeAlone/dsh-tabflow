@@ -1,4 +1,4 @@
-import { limits, type Prediction, type PredictionRequest } from '../protocol.js'
+import { limits, type PredictionRequest } from '../protocol.js'
 import { predict } from './model.js'
 import type { ModelService, PredictionRoute } from './service.js'
 
@@ -67,8 +67,7 @@ async function complete(llm: ModelService, input: PredictionRequest, signal: Abo
     signal.addEventListener('abort', abort, { once: true })
   })
   try {
-    const text = await Promise.race([predict(llm, input, signal), cancelled])
-    const value: Prediction = { text }
+    const value = await Promise.race([predict(llm, input, signal), cancelled])
     return { ok: true, value }
   } catch (error) {
     if (signal.aborted) return failure(signal.reason?.name === 'TimeoutError' ? 'timeout' : 'cancelled')

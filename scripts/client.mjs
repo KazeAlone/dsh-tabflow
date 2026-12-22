@@ -10,6 +10,7 @@ await build({
   target: 'es2023',
   format: 'cjs',
   external: ['react', 'react/*'],
+  define: { __TABFLOW_VERSION__: JSON.stringify(pkg.version) },
   banner: { js: `window.__ModuleLoader__.load({id:${JSON.stringify(pkg.name)},factory(require){const module={exports:{}};` },
   footer: { js: 'return module.exports;}});' },
 })

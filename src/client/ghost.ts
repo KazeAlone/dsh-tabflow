@@ -13,14 +13,21 @@ function lineEnd(editor: HTMLElement) {
   const rects = range.getClientRects()
   const rect = rects[rects.length - 1]
   const style = getComputedStyle(editor)
-  const height = parseFloat(style.lineHeight) || rect?.height || 0
+  // Range and DOMRect coordinates include ancestor CSS zoom. Computed sizes
+  // and absolute CSS offsets do not. OS display scaling needs no adjustment.
+  const zoom = editor.currentCSSZoom || 1
+  const height = parseFloat(style.lineHeight) * zoom || rect?.height || 0
   const rtl = getComputedStyle(line).direction === 'rtl'
   const bounds = editor.getBoundingClientRect()
-  const start = bounds.left + parseFloat(style.paddingLeft)
-  const end = bounds.right - parseFloat(style.paddingRight)
+  const start = bounds.left + parseFloat(style.paddingLeft) * zoom
+  const end = bounds.right - parseFloat(style.paddingRight) * zoom
   const x = rtl ? rect?.left ?? end : rect?.right ?? start
-  const y = rect ? rect.top + (rect.height - height) / 2 : bounds.top + parseFloat(style.paddingTop)
-  return { x, y, height, rtl, room: rtl ? x - start : end - x, style }
+  // The final paragraph's last line box is stable across fallback fonts.
+  // The font's ink rectangle can sit off-center, especially for CJK glyphs.
+  const paragraph = line.tagName === 'P' ? line.getBoundingClientRect() : undefined
+  const y = paragraph?.height ? paragraph.bottom - height
+    : rect ? rect.top + (rect.height - height) / 2 : bounds.top + parseFloat(style.paddingTop) * zoom
+  return { x, y, height, rtl, room: rtl ? x - start : end - x, style, zoom }
 }
 
 /** Paint a non-interactive sibling inside DSH's scrolling composer. */
@@ -50,6 +57,19 @@ export function createGhost(editor: HTMLElement) {
   let options: GhostOptions = {}
   let lastHidden = -Infinity
 
+  function visible() {
+    // Recheck at keydown, even if the scroll/resize event has not fired yet.
+    if (!layer.isConnected || !editor.isConnected ||
+      text.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) return false
+    const box = layer.getBoundingClientRect()
+    const viewport = doc.documentElement
+    const clip = layer.parentElement === anchor ? undefined : port?.getBoundingClientRect()
+    return box.width > 0 && box.height > 0 && layer.scrollWidth <= layer.clientWidth &&
+      box.left >= 0 && box.right <= viewport.clientWidth && box.top >= 0 && box.bottom <= viewport.clientHeight &&
+      (!clip || (box.left >= clip.left - 1 && box.right <= clip.right + 1 &&
+        box.top >= clip.top - 1 && box.bottom <= clip.bottom + 1))
+  }
+
   function clear() {
     if (layer.isConnected) lastHidden = performance.now()
     layer.remove()
@@ -62,19 +82,21 @@ export function createGhost(editor: HTMLElement) {
   function render() {
     const host = editor.parentElement
     if (!text.textContent || !host || !editor.isConnected) return clear()
-    const { x, y, height, room, style, rtl } = lineEnd(editor)
+    const { x, y, height, room: remaining, style, rtl, zoom } = lineEnd(editor)
     const view = port?.getBoundingClientRect()
-    if (height <= 0 || y < Math.max(0, view?.top ?? 0) - 1 ||
+    const viewport = doc.documentElement
+    if (height <= 0 || x < 0 || x > viewport.clientWidth || y < Math.max(0, view?.top ?? 0) - 1 ||
       y + height > Math.min(doc.documentElement.clientHeight, view?.bottom ?? Infinity) + 1) {
       return clear()
     }
 
     const bounds = host.getBoundingClientRect()
-    const offset = rtl ? bounds.right - x : x - bounds.left
+    const room = Math.min(remaining, rtl ? x : viewport.clientWidth - x)
+    const offset = (rtl ? bounds.right - x : x - bounds.left) / zoom
     const shared = `${base} font-family:${style.fontFamily}; font-size:${style.fontSize};
-      line-height:${height}px; direction:${rtl ? 'rtl' : 'ltr'};`
-    layer.style.cssText = `${shared} top:${y - bounds.top}px; ${rtl ? 'right' : 'left'}:${offset}px;
-      max-width:${Math.max(0, room)}px; height:${height}px;`
+      line-height:${height / zoom}px; direction:${rtl ? 'rtl' : 'ltr'};`
+    layer.style.cssText = `${shared} top:${(y - bounds.top) / zoom}px; ${rtl ? 'right' : 'left'}:${offset}px;
+      max-width:${Math.max(0, room / zoom)}px; height:${height / zoom}px;`
     layer.dataset.tabflowGhost = 'inline'
     text.style.cssText = 'flex:none; white-space:pre'
     text.style.opacity = String(options.opacity ?? 0.47)
@@ -92,11 +114,10 @@ export function createGhost(editor: HTMLElement) {
         box-shadow:0 0 0 1px var(--dsw-alias-border-l2, #8884), 0 3px 12px #0001;`
       text.style.cssText = 'min-width:0; white-space:pre-wrap; overflow-wrap:anywhere'
       anchor.append(layer)
-      const popup = layer.getBoundingClientRect()
-      if (popup.top < 0 || !popup.width || popup.left < 0 || popup.right > doc.documentElement.clientWidth ||
-        layer.scrollWidth > layer.clientWidth) return clear()
-    } else if (layer.scrollWidth > layer.clientWidth) {
+    }
+    if (!visible()) {
       key.style.display = 'none'
+      if (!visible()) return clear()
     }
 
     const current = host.querySelector<HTMLElement>('[data-composer-placeholder]')
@@ -118,7 +139,7 @@ export function createGhost(editor: HTMLElement) {
   }
 
   return {
-    get visible() { return layer.isConnected && editor.isConnected },
+    get visible() { return visible() },
     show(suffix: string, settings: GhostOptions = {}) {
       if (!suffix.trim()) {
         hide()
@@ -133,10 +154,14 @@ export function createGhost(editor: HTMLElement) {
       doc.defaultView?.addEventListener('resize', render)
       doc.fonts?.addEventListener('loadingdone', render)
       render()
-      if (entering && layer.isConnected && !doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      if (!layer.isConnected) {
+        hide()
+        return false
+      }
+      if (entering && !doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
         layer.animate?.([{ opacity: 0.25 }, { opacity: 1 }], { duration: 90, easing: 'ease-out' })
       }
-      return layer.isConnected
+      return true
     },
     hide,
     destroy: hide,

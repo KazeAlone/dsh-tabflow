@@ -31,9 +31,13 @@ interface PreparedCall {
     system?: string
     messages: { role: string; content: readonly { type: string; text?: string }[] }[]
   }): AsyncIterable<
-    | { type: 'text-delta'; text: string }
+    | { type: 'text-delta'; index: number; text: string }
+    | { type: 'block-start'; index: number; blockType: string }
+    | { type: 'block-end'; index: number; block: { type: string; text?: string } }
+    | { type: 'usage'; usage: { outputTokens: number; reasoningTokens?: number } }
     | { type: 'finish'; reason: { kind: string; failure?: { code: string } } }
-    | { type: 'block-start' | 'block-end' | 'reasoning-delta' | 'tool-call-delta' | 'usage' }
+    | { type: 'reasoning-delta'; index: number }
+    | { type: 'tool-call-delta' }
   >
 }
 
