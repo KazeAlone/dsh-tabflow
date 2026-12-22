@@ -30,13 +30,13 @@
 
 ## Install
 
-**TabFlow 0.1.1** targets [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.4**. Set up a working model in DSH before you start.
+**TabFlow 0.1.2** targets [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.4**. Set up a working model in DSH before you start.
 
 ### 1. Get the package
 
-If you have `dsh-tabflow-0.1.1.tgz`, leave it intact and [choose your platform](#2-choose-your-platform).
+If you have `dsh-tabflow-0.1.2.tgz`, leave it intact and [choose your platform](#2-choose-your-platform).
 
-To upgrade, run the same installation command with the new package. Reopen DSH and check for **v0.1.1** at the top of the TabFlow panel.
+To upgrade, run the same installation command with the new package. Reopen DSH and check for **v0.1.2** at the top of the TabFlow panel.
 
 To build the package from source, use Git, npm and Node.js (24.x starting at 24.22.3, or 26.13.1 and later). The commands below create the archive in the repository root.
 
@@ -56,7 +56,7 @@ Launch DSH Desktop once to initialize its profile, then quit completely, includi
 
 ```powershell
 $cli = ".\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add "$HOME\Downloads\dsh-tabflow-0.1.1.tgz"
+& $cli plugin --profile desktop add "$HOME\Downloads\dsh-tabflow-0.1.2.tgz"
 & $cli plugin --profile desktop list
 ```
 
@@ -72,7 +72,7 @@ Reopen DSH Desktop. Only the CLI bundled with Desktop can manage the `desktop` p
 Stop the running DSH Web server. From the directory containing the package, run the following commands.
 
 ```sh
-dsh plugin --profile web add ./dsh-tabflow-0.1.1.tgz
+dsh plugin --profile web add ./dsh-tabflow-0.1.2.tgz
 dsh web
 ```
 
@@ -103,9 +103,13 @@ The time in milliseconds is the duration of the last request. Read the result be
 | :--- | :--- |
 | <kbd>Tab</kbd> | Accept the full suggestion and keep editing |
 | <kbd>→</kbd> | Accept the next word or punctuation and keep the rest visible |
-| <kbd>Esc</kbd> | Dismiss the suggestion |
+| <kbd>Esc</kbd> | Dismiss the suggestion, cancel a manual request or close its notice |
 | <kbd>Alt</kbd> + <kbd>/</kbd> | Request a suggestion now. With an empty draft, suggest a follow-up based on the last reply |
 | <kbd>Ctrl</kbd> + <kbd>Z</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd> | Undo the last insertion using DSH's native undo history |
+
+**Manual requests** show a progress message above the composer after 600 ms. Pressing <kbd>Alt</kbd> + <kbd>/</kbd> again while a request is pending reuses that request. Both the main keyboard and the number pad work.
+
+If a manual request produces no suggestion, a brief message explains why. An orange dot marks a warning from the last attempt for up to three seconds. Open TabFlow to review the last result and its duration.
 
 **You can also keep typing.** If TabFlow suggests “and add regression tests” and you type “and add”, the preview shrinks to “regression tests”. Type something different and the suggestion disappears.
 

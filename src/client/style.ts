@@ -1,6 +1,6 @@
 // Scoped to our slot. The top layer keeps settings clear of the composer scrollport.
 export const style: string = `
-.tf-trigger, .tf-panel {
+.tf-trigger, .tf-panel, .tf-flash {
   --tf-ink:var(--dsw-alias-label-primary,CanvasText);
   --tf-muted:var(--dsw-alias-label-secondary,GrayText);
   --tf-accent:var(--dsw-alias-state-business-primary,#4274eb);
@@ -18,6 +18,16 @@ export const style: string = `
   content:""; border-radius:50%; position:absolute; right:2px; bottom:4px; background:#d89635; width:5px; height:5px
 }
 .tf-trigger[data-state=off]::after{background:var(--tf-accent)}
+.tf-flash:popover-open{
+  position:fixed;inset:auto;margin:0;display:flex;align-items:center;gap:6px;box-sizing:border-box;
+  width:max-content;max-width:calc(100vw - 16px);border:0;border-radius:11px;padding:8px 12px;
+  white-space:normal;font:400 12px/1.5 var(--dsw-font-family,system-ui);color:var(--tf-ink);
+  background:var(--dsw-specific-menu,Canvas);backdrop-filter:blur(20px);
+  box-shadow:0 0 0 1px var(--tf-line),0 3px 16px #0002;pointer-events:none;user-select:none
+}
+.tf-flash svg{color:var(--tf-accent);width:16px;height:16px;flex:none}
+.tf-flash[data-warning=true] svg{color:#d89635}
+.tf-flash kbd{font:500 11px/1.4 system-ui;border:1px solid var(--tf-line);border-radius:5px;padding:0 4px;color:var(--tf-muted)}
 @media (prefers-reduced-motion:no-preference) {
   @keyframes tf-quiet-pulse { 50% {opacity:.42} }
   .tf-trigger[data-state=loading] svg{animation:tf-quiet-pulse 1.2s .35s infinite}

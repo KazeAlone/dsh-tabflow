@@ -38,6 +38,43 @@ function Mark() {
 
 const idOf = (route: Model) => JSON.stringify([route.provider, route.model])
 
+// A manual shortcut deserves a visible answer even when the mouse is idle.
+// The non-interactive popover stays outside the editable area and never takes focus.
+function ShortcutNotice({ button, status }: Pick<Props, 'button' | 'status'>) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const tip = ref.current!
+    const anchor = button.current!
+    const card = anchor.closest('[data-composer-card]') ?? anchor
+    function position() {
+      const bounds = card.getBoundingClientRect()
+      const center = anchor.getBoundingClientRect()
+      const { width, height } = tip.getBoundingClientRect()
+      const zoom = tip.currentCSSZoom || 1
+      const x = Math.max(8, Math.min(innerWidth - width - 8, center.left + (center.width - width) / 2))
+      const y = bounds.top > height + 16 ? bounds.top - height - 8 : Math.min(innerHeight - height - 8, bounds.bottom + 8)
+      tip.style.left = x / zoom + 'px'
+      tip.style.top = Math.max(8, y) / zoom + 'px'
+    }
+    tip.showPopover()
+    position()
+    const observer = new ResizeObserver(position)
+    observer.observe(card)
+    observer.observe(tip)
+    window.addEventListener('resize', position)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', position)
+      tip.hidePopover()
+    }
+  }, [button])
+  return <div ref={ref} popover="manual" className="tf-flash" role="status" aria-atomic="true"
+    data-warning={!!status.feedback?.warning}>
+    <Mark />
+    {status.loading ? <>正在补全…<kbd>Esc</kbd> 取消</> : status.feedback?.title}
+  </div>
+}
+
 export function Panel({ button, options, status, change, directory, load, open, setOpen,
   predict, canTestDisplay, testDisplay }: Props) {
   const id = useId()
@@ -47,8 +84,10 @@ export function Panel({ button, options, status, change, directory, load, open, 
   const { enabled, inline, next, showKey, context, model, delay, opacity } = options
   const route = model ?? directory.current
   const known = directory.groups.some(g => g.id === model?.provider && g.models.some(m => m.id === model.model))
-  const label = enabled ? (status.loading ? '正在补全' : status.feedback?.title ?? '已开启') : '点击开启输入补全'
-  const info = status.loading ? '正在补全…' : status.feedback?.title ?? (status.accepted
+  const warning = status.notice && status.feedback?.warning
+  const result = status.feedback?.warning && !warning ? '上次提示 · ' + status.feedback.title : status.feedback?.title
+  const label = enabled ? (status.loading ? '正在补全' : result ?? '已开启') : '点击开启输入补全'
+  const info = status.loading ? '正在补全…' : result ?? (status.accepted
     ? '本次已少打 ' + status.accepted + ' 个字'
     : inline || next ? '建议只写入草稿，不会自动发送' : '手动模式 · 按 Alt + / 请求补全')
   useLayoutEffect(() => {
@@ -79,10 +118,12 @@ export function Panel({ button, options, status, change, directory, load, open, 
   return <>
     <style>{style}</style>
     <button ref={button} type="button" className="tf-trigger" popoverTarget={id}
-      data-state={!enabled ? 'off' : status.loading ? 'loading' : status.feedback?.warning ? 'notice' : 'on'}
+      data-state={!enabled ? 'off' : status.loading ? 'loading' : warning ? 'notice' : 'on'}
+      aria-busy={!!status.loading}
       title={'TabFlow · ' + label} aria-label="TabFlow" aria-expanded={open}>
       <Mark />
     </button>
+    {enabled && !open && status.notice === 'manual' && <ShortcutNotice button={button} status={status} />}
     <div popover="auto" id={id} ref={panel} className="tf-panel" role="dialog" aria-label="TabFlow 设置"
       onToggle={event => {
         const visible = event.newState === 'open'

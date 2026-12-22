@@ -30,13 +30,13 @@
 
 ## 安装
 
-**TabFlow 0.1.1** 适配 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.4**。先在 DSH 里配置好一个可用的模型。
+**TabFlow 0.1.2** 适配 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.4**。先在 DSH 里配置好一个可用的模型。
 
 ### 1. 准备安装包
 
-如果已经有 `dsh-tabflow-0.1.1.tgz`，无需解压，直接[选择安装平台](#2-选择安装平台)。
+如果已经有 `dsh-tabflow-0.1.2.tgz`，无需解压，直接[选择安装平台](#2-选择安装平台)。
 
-从旧版升级时，用新版安装包再执行一次下方对应平台的安装命令即可。重新打开 DSH 后，确认 TabFlow 面板顶部显示 **v0.1.1**。
+从旧版升级时，用新版安装包再执行一次下方对应平台的安装命令即可。重新打开 DSH 后，确认 TabFlow 面板顶部显示 **v0.1.2**。
 
 从源码构建需要 Git、npm 和 Node.js（24.x 需 24.22.3 以上，或使用 26.13.1 及以上版本）。运行以下命令后，安装包会出现在仓库根目录。
 
@@ -56,7 +56,7 @@ npm pack
 
 ```powershell
 $cli = ".\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add "$HOME\Downloads\dsh-tabflow-0.1.1.tgz"
+& $cli plugin --profile desktop add "$HOME\Downloads\dsh-tabflow-0.1.2.tgz"
 & $cli plugin --profile desktop list
 ```
 
@@ -72,7 +72,7 @@ $cli = ".\resources\runtime\cli\bin\dsh.cmd"
 停止正在运行的 DSH Web 服务，在安装包所在目录执行以下命令。
 
 ```sh
-dsh plugin --profile web add ./dsh-tabflow-0.1.1.tgz
+dsh plugin --profile web add ./dsh-tabflow-0.1.2.tgz
 dsh web
 ```
 
@@ -103,9 +103,13 @@ dsh web
 | :--- | :--- |
 | <kbd>Tab</kbd> | 采纳整条建议，仍可编辑 |
 | <kbd>→</kbd> | 采纳下一个词或标点，保留后面的灰字 |
-| <kbd>Esc</kbd> | 忽略当前建议 |
+| <kbd>Esc</kbd> | 忽略建议、取消本次手动补全或收起提示 |
 | <kbd>Alt</kbd> + <kbd>/</kbd> | 立即请求建议。草稿为空时，根据最近的回复建议下一句 |
 | <kbd>Ctrl</kbd> + <kbd>Z</kbd> 或 <kbd>⌘</kbd> + <kbd>Z</kbd> | 通过 DSH 原生撤销功能撤回刚才的补全 |
+
+**手动补全时**，等待超过 600 ms 会在输入框上方显示「正在补全」。请求完成前，连续按 <kbd>Alt</kbd> + <kbd>/</kbd> 会沿用同一次请求。主键盘和数字键盘的 <kbd>/</kbd> 都可用。
+
+没出现灰字时，输入框上方会短暂显示原因。橘点表示上一次补全遇到了问题，最长显示 3 秒。点开 TabFlow 面板仍可查看上次结果和耗时。
 
 **也可以继续打字。** 如果建议是「检查登录流程」，你自己输入「检查」后，灰字就只剩「登录流程」。输入不同的内容时，旧建议会消失。
 

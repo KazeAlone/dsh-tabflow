@@ -18,6 +18,7 @@ bundle = check_output([
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=which("chromium"))
     page = browser.new_page(reduced_motion="reduce")
+    page.clock.install(time="2026-01-01T00:00:00Z")
     page.set_default_timeout(2500)
     page.set_content("""<div data-composer-card style="margin:60px;width:640px">
         <div data-composer-overlay></div>
@@ -155,6 +156,93 @@ with sync_playwright() as pw:
     assert run("state.draft") == example
     assert run("!preview() && accepted") == len(" draft text")
     assert run("jobs.length") == count
+
+    # Drive the debounce, slow indication, notices and request deadline with
+    # the page's virtual clock. No real model or wall-clock sleeps are needed.
+    page.clock.pause_at("2026-01-01T01:00:00Z")
+    advance = page.clock.run_for
+
+    def check_notice_expiry(kind):
+        feedback = run("lastStatus.feedback")
+        advance(2500)
+        assert run("lastStatus.notice") == kind
+        advance(800)
+        assert run("lastStatus.notice === undefined")
+        assert run("lastStatus.feedback") == feedback
+
+    run("setDraft('automatic warning')")
+    advance(150)
+    run("jobs.at(-1).reply('', 'reasoning')")
+    assert run("lastStatus.notice === 'auto' && lastStatus.feedback.warning")
+    check_notice_expiry("auto")
+
+    # Promote an automatic request without replacing it or losing its reply.
+    run("setDraft('already running')")
+    advance(150)
+    count = run("jobs.length")
+    assert run("lastStatus.loading && !lastStatus.notice")
+    press("Alt+/")
+    press("Alt+/")
+    assert run("jobs.length") == count
+    assert run("!jobs.at(-1).signal.aborted && lastStatus.notice === 'manual'")
+    run("jobs.at(-1).reply(' original')")
+    assert run("preview() === ' original' && !lastStatus.loading && !lastStatus.notice")
+    press("Escape")
+
+    # A numpad shortcut starts a new manual request. A second shortcut four
+    # seconds later cannot reset the nine-second deadline or start a new job.
+    press("Alt+NumpadDivide")
+    assert run("jobs.length") == count + 1
+    assert run("lastStatus.loading && !lastStatus.notice")
+    advance(800)
+    assert run("lastStatus.loading && lastStatus.notice === 'manual'")
+    advance(3200)
+    press("Alt+/")
+    assert run("jobs.length") == count + 1
+    assert run("!jobs.at(-1).signal.aborted")
+    advance(5200)
+    assert run("jobs.at(-1).signal.aborted && !lastStatus.loading && lastStatus.notice === 'manual'")
+    assert run("lastStatus.feedback.title.includes('超时')")
+    check_notice_expiry("manual")
+
+    # Retrying clears the old notice. Escape cancels the new job and its
+    # timers, even if a provider subsequently delivers an obsolete response.
+    press("Alt+/")
+    run("jobs.at(-1).reply('', 'empty')")
+    assert run("lastStatus.notice === 'manual'")
+    press("Alt+/")
+    assert run("lastStatus.loading && !lastStatus.notice")
+    advance(800)
+    press("Escape")
+    run("jobs.at(-1).reply(' too late')")
+    advance(9500)
+    assert run("jobs.at(-1).signal.aborted && !lastStatus.loading && !lastStatus.notice && !preview()")
+
+    for action in ["Escape", "panel", "edit"]:
+        press("Alt+/")
+        run("jobs.at(-1).reply('', 'declined')")
+        assert run("lastStatus.notice === 'manual'")
+        if action == "Escape":
+            press("Escape")
+        elif action == "panel":
+            run("togglePanel(true)")
+        else:
+            run("setDraft('x')")
+        assert run("lastStatus.notice === undefined"), action
+        if action == "panel":
+            run("togglePanel(false)")
+
+    # A skipped request can be explained and dismissed without transmitting
+    # the protected draft. Escape still works when the editor is ineligible.
+    count = run("jobs.length")
+    run("setDraft('api_key = private')")
+    advance(150)
+    press("Alt+/")
+    assert run("lastStatus.notice === 'manual' && !lastStatus.loading")
+    press("Escape")
+    assert run("!lastStatus.notice && !preview()")
+    assert run("jobs.length") == count
+    page.clock.resume()
 
     # A parked suggestion must not survive a draft edit or a session teardown.
     run("setDraft('another')")
