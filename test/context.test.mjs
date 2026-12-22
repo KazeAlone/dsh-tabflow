@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { canPredict, recent } from '../lib/client/context.js'
-import { parseSettings, defaults } from '../lib/client/settings.js'
+import { parseSettings, readSettings, storageKey, defaults } from '../lib/client/settings.js'
 
 const text = value => ({ type: 'text', text: value })
 const row = (type, data, seq = 0) => ({ type: 'event', event: { type, data, seq } })
@@ -45,4 +45,41 @@ test('settings opt in and never silently switch away from an invalid explicit mo
   assert.equal(parseSettings('{"context":"bad"}').context, 0)
   const local = { ...defaults, enabled: true, model: { provider: 'local', model: 'flash' }, context: 0 }
   assert.deepEqual(parseSettings(JSON.stringify(local)), local)
+})
+
+test('a long tool run leaves room for the actual user and final response', () => {
+  const entries = [
+    user('检查登录流程'), reply(text('正在查找入口')), row('tool/result', { content: 'hidden' }),
+    reply(text('正在运行测试')), reply(text('超时分支缺少测试')), end('completed'),
+  ]
+  assert.deepEqual(recent(entries, 2).history, [
+    { role: 'user', text: '检查登录流程' }, { role: 'assistant', text: '超时分支缺少测试' },
+  ])
+})
+
+test('new installs opt in to next messages only and upgrades never expand sharing', () => {
+  const data = new Map()
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true, value: { getItem(key) { return data.get(key) ?? null } },
+  })
+  try {
+    assert.deepEqual(readSettings(), defaults)
+    assert.equal(defaults.enabled, false)
+    assert.equal(defaults.inline, false)
+    assert.equal(defaults.next, true)
+    const original = {
+      ...defaults, enabled: true, inline: true, next: false, context: 0, delay: 900,
+      opacity: 0.6, model: { provider: 'intranet', model: 'flash' },
+    }
+    data.set('dsh-tabflow.v1', JSON.stringify(original))
+    assert.deepEqual(readSettings(), { ...original, inline: false })
+    data.set(storageKey, JSON.stringify(original))
+    assert.deepEqual(readSettings(), original)
+    data.set(storageKey, 'malformed')
+    assert.equal(readSettings().enabled, false)
+  } finally {
+    if (prior) Object.defineProperty(globalThis, 'localStorage', prior)
+    else delete globalThis.localStorage
+  }
 })

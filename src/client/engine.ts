@@ -15,11 +15,11 @@ export type Predict = (request: PredictionRequest, signal: AbortSignal) => Promi
 export interface Status {
   loading?: boolean
   feedback?: Feedback
-  notice?: 'manual' | 'auto'
+  notice?: 'manual'
   accepted?: number
   latency?: number
 }
-type Preview = Suggestion & { revision: number; local: boolean }
+type Preview = Suggestion & { revision: number; local: boolean; next: boolean }
 export interface State {
   draft: string
   revision: number
@@ -53,14 +53,16 @@ export function attach(
   const { signal } = listeners
   let timer: ReturnType<typeof setTimeout> | undefined
   let flight: { controller: AbortController; manual: boolean } | undefined
-  let transient: { timer: ReturnType<typeof setTimeout>; manual: boolean } | undefined
+  let transient: ReturnType<typeof setTimeout> | undefined
   let active: Preview | undefined
   let parked: Preview | undefined
   let expiry: ReturnType<typeof setTimeout> | undefined
   let composing = false
   let previous = read()
-  let pendingNext = previous.running
-  let beforeTurn: number | undefined
+  let pendingNext = previous.running && previous.options.next && !!previous.options.context
+  const lastEnd = (state: State) => state.events().findLast(item =>
+    item.type === 'event' && item.event.type === 'turn/end')?.event.seq
+  let beforeTurn = pendingNext ? lastEnd(previous) : undefined
   let suppressed: number | undefined
   let acceptedDraft: string | undefined
   let undo: { from: string; to: string } | undefined
@@ -71,20 +73,19 @@ export function attach(
     parked = undefined
   }
 
-  // The toolbar alert is short-lived. Keep the explanation in settings even
-  // after the alert expires, so it can be read at the user's own pace.
+  // Only an explicit shortcut gets a temporary message. Automatic misses
+  // store the last result for diagnostics without interrupting the user.
   function dismissNotice() {
-    if (!transient) return
-    clearTimeout(transient.timer)
+    if (transient === undefined) return
+    clearTimeout(transient)
     transient = undefined
     report({ notice: undefined })
   }
 
   function explain(feedback: Feedback, manual: boolean, latency?: number) {
     dismissNotice()
-    const notice = manual ? 'manual' : feedback.warning ? 'auto' : undefined
-    report({ feedback, latency, notice })
-    if (notice) transient = { timer: setTimeout(dismissNotice, 3000), manual }
+    report({ feedback, latency, notice: manual ? 'manual' : undefined })
+    if (manual) transient = setTimeout(dismissNotice, 3000)
   }
 
   function clear(keepPreview = false) {
@@ -123,14 +124,17 @@ export function attach(
       && canPredict(state.draft)
   }
 
-  function show(state: State, suffix: string, local = false, manual = false, latency?: number) {
+  function show(state: State, suffix: string, options: {
+    local?: boolean; manual?: boolean; latency?: number; next?: boolean
+  } = {}) {
+    const { local = false, manual = false, latency, next = !local && !state.draft } = options
     if (!ghost.show(suffix, state.options)) {
       active = undefined
       ghost.hide()
       explain(displayFailure, manual || local, latency)
       return
     }
-    active = { sessionId, prefix: state.draft, suffix, revision: state.revision, local }
+    active = { sessionId, prefix: state.draft, suffix, revision: state.revision, local, next }
     report({ feedback: { title: local ? '本地测试灰字已显示' : '上次已显示灰字' },
       notice: undefined, ...(latency == null ? {} : { latency }) })
   }
@@ -156,7 +160,7 @@ export function attach(
         explain({ title: '无法定位输入光标，请点击空白输入框后再试', warning: true }, true)
         return
       }
-      show(now, '这是一条本地补全测试。', true)
+      show(now, '这是一条本地补全测试。', { local: true })
     })
   }
 
@@ -165,14 +169,18 @@ export function attach(
     const state = read()
     const { draft, model, options } = state
     if (!eligible(state, actions.captureInsertion())) return
+    if (draft && !options.inline) return
+    if (!draft) {
+      if (!manual && (!options.next || !pendingNext)) return
+      pendingNext = false
+    }
     if (!model) return explain(noModel, manual)
     const { history, latest, completed } = options.context
       ? recent(state.events(), options.context)
       : { history: [], latest: undefined, completed: false }
-    if (!draft) pendingNext = false
     if (!draft && !manual && (!completed || latest === undefined || latest <= (beforeTurn ?? -1))) return
-    if (!draft && history.at(-1)?.role !== 'assistant') {
-      if (manual) explain({ title: '请先输入几个字，或在助手回复后再试' }, true)
+    if (!draft && (!completed || history.at(-1)?.role !== 'assistant' || !history.some(item => item.role === 'user'))) {
+      if (manual) explain({ title: options.context ? '等待助手回复结束后再试' : '预测下一句需要开启对话上下文' }, true)
       return
     }
     // A selection or focus change alone should never pay twice for the same draft.
@@ -202,7 +210,7 @@ export function attach(
         explain(modelFailure(result.error), pending.manual, elapsed())
         return
       }
-      if (result.value.text?.trim()) show(state, result.value.text, false, pending.manual, elapsed())
+      if (result.value.text?.trim()) show(state, result.value.text, { manual: pending.manual, latency: elapsed() })
       else explain(noSuggestion(result.value.reason), pending.manual, elapsed())
     } catch {
       if (!controller.signal.aborted) explain(disconnected, pending.manual, elapsed())
@@ -220,6 +228,10 @@ export function attach(
     const state = read()
     const { draft, options } = state
     if (!eligible(state, actions.captureInsertion())) return
+    if (draft && !options.inline) {
+      if (manual && !active) explain({ title: '可在高级设置中开启「输入时续写」' }, true)
+      return
+    }
     // A draft or model change already cancels the old request in update().
     // Repeated Alt+/ should reuse the current one, including its deadline.
     if (flight) {
@@ -231,7 +243,7 @@ export function attach(
     }
     if (!manual) {
       if (active || timer || suppressed === state.revision) return
-      if (draft ? !options.inline || draft.trim().length < 2 : !options.next || !options.context || !pendingNext) return
+      if (draft ? draft.trim().length < 2 : !options.next || !options.context || !pendingNext) return
     }
     if (draft && !draft.trim()) {
       if (manual) explain({ title: '请先输入几个字再补全' }, true)
@@ -241,7 +253,7 @@ export function attach(
       clear()
       void request(true)
     } else {
-      timer = setTimeout(() => void request(false), draft ? options.delay : Math.max(options.delay, 450))
+      timer = setTimeout(() => void request(false), draft ? options.delay : 250)
     }
   }
 
@@ -253,9 +265,9 @@ export function attach(
       if (doc.activeElement !== editor || state.panelOpen) return pause()
       if (!eligible(state, actions.captureInsertion())) clear()
       else if (parked && parked.revision === state.revision && parked.prefix === state.draft) {
-        const suffix = parked.suffix
+        const { suffix, next } = parked
         forget()
-        show(state, suffix)
+        show(state, suffix, { next })
       }
       else schedule()
     })
@@ -266,14 +278,13 @@ export function attach(
     const old = previous
     previous = state
     if (state.running && !old.running) {
-      pendingNext = true
-      beforeTurn = state.options.context && state.options.next
-        ? state.events().findLast(entry => entry.type === 'event')?.event.seq
-        : undefined
+      pendingNext = state.options.next && !!state.options.context
+      beforeTurn = pendingNext ? lastEnd(state) : undefined
     }
     if ((old.running && !state.running) || state.model?.model !== old.model?.model ||
         state.model?.provider !== old.model?.provider) suppressed = undefined
-    if (state.draft && !state.running) pendingNext = false
+    if ((!state.running && (state.draft || state.blocked || composing || state.menu)) ||
+        !state.options.next || !state.options.context) pendingNext = false
     const stable = state.model?.model === old.model?.model && state.model?.provider === old.model?.provider
       && state.options === old.options && !state.blocked && !state.running && !state.menu
     if (stable && state.revision === old.revision && !old.running && !old.blocked && !old.menu) {
@@ -283,7 +294,11 @@ export function attach(
     }
 
     const local = active?.local
-    const candidate = stable && active && state.draft.length > active.prefix.length
+    const next = active?.next
+    // Real typing replaces an entire next-message proposal, even if it
+    // happens to start with the same word. Only explicit partial acceptance
+    // (ArrowRight) may keep the rest of that proposal visible.
+    const candidate = stable && active && (!next || state.draft === undo?.from) && state.draft.length > active.prefix.length
       ? active.prefix + active.suffix : undefined
     clear()
     if (state.blocked || state.running || state.menu || state.panelOpen) return
@@ -296,7 +311,7 @@ export function attach(
     acceptedDraft = undefined
     if (candidate?.startsWith(state.draft) && !composing && doc.activeElement === editor && canPredict(state.draft)) {
       const rest = candidate.slice(state.draft.length)
-      if (rest.trim()) show(state, rest, local)
+      if (rest.trim()) show(state, rest, { local, next })
       else suppressed = state.revision
     }
     afterSelection()
@@ -310,10 +325,8 @@ export function attach(
     const state = read()
     const escape = event.key === 'Escape' && !event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey
     if (escape && transient && !state.panelOpen && !state.menu) {
-      if (transient.manual) {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-      }
+      event.preventDefault()
+      event.stopImmediatePropagation()
       dismissNotice()
       return
     }
@@ -327,7 +340,8 @@ export function attach(
     }
     if (shortcut) {
       if (!event.repeat) schedule(true)
-    } else if (escape && (timer || flight)) {
+    } else if (escape && (timer || flight || pendingNext)) {
+      pendingNext = false
       suppressed = state.revision
       const handled = flight?.manual
       clear()
@@ -360,7 +374,7 @@ export function attach(
   }
 
   editor.addEventListener('keydown', onKey, { capture: true, signal })
-  editor.addEventListener('compositionstart', () => { composing = true; clear() }, { signal })
+  editor.addEventListener('compositionstart', () => { composing = true; pendingNext = false; clear() }, { signal })
   editor.addEventListener('compositionend', () => { composing = false; afterSelection() }, { signal })
   editor.addEventListener('focus', afterSelection, { signal })
   editor.addEventListener('blur', pause, { signal })

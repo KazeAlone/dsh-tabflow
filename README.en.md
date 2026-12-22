@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <strong>Start a prompt in DeepSeek Harness. Press <kbd>Tab</kbd> to finish it.</strong><br>
-  See a suggestion as you type, or get an idea for your next message after a reply.
+  <strong>After a reply, press <kbd>Tab</kbd> to draft your follow-up.</strong><br>
+  TabFlow suggests your next message in the empty DeepSeek Harness composer.
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./docs/tabflow-en-dark.gif">
-    <img src="./docs/tabflow-en.gif" width="756" alt="In DSH, the user accepts one word with Right Arrow, completes the draft with Tab and sees a follow-up suggestion after the reply.">
+    <img src="./docs/tabflow-en.gif" width="756" alt="The user sends a question in DSH, accepts a suggested follow-up with Tab, then edits it.">
   </picture>
   <br>
   <sub>Recorded in DSH Web with a local mock model. Timing adjusted for readability.</sub>
@@ -30,13 +30,13 @@
 
 ## Install
 
-**TabFlow 0.1.2** targets [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.4**. Set up a working model in DSH before you start.
+**TabFlow 0.2.0** targets [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.4**. Set up a working model in DSH before you start.
 
 ### 1. Get the package
 
-If you have `dsh-tabflow-0.1.2.tgz`, leave it intact and [choose your platform](#2-choose-your-platform).
+If you have `dsh-tabflow-0.2.0.tgz`, leave it intact and [choose your platform](#2-choose-your-platform).
 
-To upgrade, run the same installation command with the new package. Reopen DSH and check for **v0.1.2** at the top of the TabFlow panel.
+To upgrade, run the same installation command with the new package. Reopen DSH and check for **v0.2.0** under TabFlow → 高级设置 (Advanced settings).
 
 To build the package from source, use Git, npm and Node.js (24.x starting at 24.22.3, or 26.13.1 and later). The commands below create the archive in the repository root.
 
@@ -56,7 +56,7 @@ Launch DSH Desktop once to initialize its profile, then quit completely, includi
 
 ```powershell
 $cli = ".\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add "$HOME\Downloads\dsh-tabflow-0.1.2.tgz"
+& $cli plugin --profile desktop add "$HOME\Downloads\dsh-tabflow-0.2.0.tgz"
 & $cli plugin --profile desktop list
 ```
 
@@ -72,7 +72,7 @@ Reopen DSH Desktop. Only the CLI bundled with Desktop can manage the `desktop` p
 Stop the running DSH Web server. From the directory containing the package, run the following commands.
 
 ```sh
-dsh plugin --profile web add ./dsh-tabflow-0.1.2.tgz
+dsh plugin --profile web add ./dsh-tabflow-0.2.0.tgz
 dsh web
 ```
 
@@ -80,82 +80,83 @@ dsh web
 
 </details>
 
-### 3. Enable TabFlow
+### 3. Enable predictions
 
-Open a chat in a workspace. Click the **TabFlow** icon to the left of the model selector and turn on the switch at the top right. The settings panel is currently in Chinese.
+In a workspace chat, click **TabFlow** just to the left of the model selector. Turn on the switch. Send a message and leave the empty composer focused. After the assistant replies, a suggested next message may appear in gray.
 
-Try typing “Review the login flow” and pause. Press <kbd>Tab</kbd> to add the gray text to your draft. **You decide when to send it.**
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/settings-dark.png">
+    <img src="./docs/settings-light.png" width="382" alt="The default panel with a single switch">
+  </picture>
+</p>
+
+**Tab adds the suggestion to your draft.** You can edit it before you send it. Start typing your own message to dismiss the whole suggestion. Some replies need no follow-up.
 
 > [!NOTE]
-> TabFlow starts disabled. Once enabled, DSH sends your unsent draft and, by default, the last two messages to the selected model. Usage charges may apply. To send only the draft, choose **更多设置** (More settings) → **参考上下文** (Context) → **仅当前草稿** (Draft only).
-
-### No gray text?
-
-The time in milliseconds is the duration of the last request. Read the result beside it, then open **补全检测** (Diagnostics).
-
-1. **测试灰字** (Test display) works in an empty, editable composer. The panel closes and a local sample appears in gray. Press <kbd>Esc</kbd> to clear it. This test makes no model request.
-2. **测试模型** (Test model) sends only the fixed example shown in the panel, excluding your draft and history. Usage charges may apply. A successful completion appears in color at the end of the example. If the model returns only reasoning or hits the output limit, check whether your server supports disabling reasoning or select a separate non-reasoning model.
-3. Return to the composer and type “Check the login flow, especially”. With the cursor at the end, press <kbd>Alt</kbd> + <kbd>/</kbd> to request a suggestion. The model may skip some prompts.
+> The main switch starts off. Once you turn it on, the default mode predicts follow-ups using the last two messages. Model charges may apply. Unsent drafts stay out of prediction requests by default.
+>
+> Upgrading from 0.1.x preserves the main switch, follow-up preference, model and context limit. It turns off inline completion. If you chose draft-only mode, allow conversation context in Advanced settings to use follow-ups.
 
 ## Shortcuts
 
 | Key | Action |
 | :--- | :--- |
-| <kbd>Tab</kbd> | Accept the full suggestion and keep editing |
+| <kbd>Tab</kbd> | Accept the suggestion as editable text |
 | <kbd>→</kbd> | Accept the next word or punctuation and keep the rest visible |
-| <kbd>Esc</kbd> | Dismiss the suggestion, cancel a manual request or close its notice |
-| <kbd>Alt</kbd> + <kbd>/</kbd> | Request a suggestion now. With an empty draft, suggest a follow-up based on the last reply |
-| <kbd>Ctrl</kbd> + <kbd>Z</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd> | Undo the last insertion using DSH's native undo history |
+| <kbd>Esc</kbd> | Dismiss a suggestion or cancel the pending request |
+| <kbd>Alt</kbd> + <kbd>/</kbd> | Request a follow-up in an empty composer. Completing a draft requires inline completion to be enabled |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd> | Undo the insertion using DSH's native undo history |
 
-**Manual requests** show a progress message above the composer after 600 ms. Pressing <kbd>Alt</kbd> + <kbd>/</kbd> again while a request is pending reuses that request. Both the main keyboard and the number pad work.
-
-If a manual request produces no suggestion, a brief message explains why. An orange dot marks a warning from the last attempt for up to three seconds. Open TabFlow to review the last result and its duration.
-
-**You can also keep typing.** If TabFlow suggests “and add regression tests” and you type “and add”, the preview shrinks to “regression tests”. Type something different and the suggestion disappears.
-
-Suggestions pause during IME composition, while text is selected, when the caret leaves the end of the draft, when a command or reference menu is open, when attachments are present, or while the assistant is working. Tab and arrow keys retain their usual behavior when no suggestion is visible.
+Changing the draft, leaving the composer or switching chats cancels a pending request. Suggestions pause during IME composition, active assistant turns, text selection, attachments and command menus. Repeating the shortcut reuses a pending request.
 
 ## Settings
 
-| Goal | What to change in TabFlow |
-| :--- | :--- |
-| See suggestions sooner | After two characters, TabFlow waits 350 ms by default. Choose 200, 350, 600 or 900 ms under **停顿时间** |
-| Use a faster model for suggestions | **补全模型** follows the chat model by default. Pick a separate model from the DSH catalog |
-| Request suggestions manually | Leave TabFlow enabled, turn off **输入时续写** and **回复后建议下一句**, then use <kbd>Alt</kbd> + <kbd>/</kbd> |
-| Limit context | Under **参考上下文**, choose the last 2 or 4 messages, or **仅当前草稿** for draft only. Draft-only mode disables follow-ups |
-| Adjust the preview | Open **更多设置** to preview the text opacity or hide the Tab hint |
+The main panel has a single switch. Open **高级设置** (Advanced settings) to customize the following options. The plugin UI is in Chinese.
 
-Automatic follow-ups require a newly completed reply and an empty, focused composer. The wait is at least 450 ms. The panel shows the number of characters accepted so far and how long the last request took, excluding the typing delay.
+| Option | Behavior |
+| :--- | :--- |
+| 回复后预测下一句 · Follow-ups | After a new reply, TabFlow waits 250 ms with an empty, focused composer before making one request. Opening an old chat does not trigger a request |
+| 输入时续写 · Inline completion | Off by default. Once enabled, it waits 350 ms after you type at least two characters. Choose 200, 350, 600 or 900 ms |
+| 参考上下文 · Context | Defaults to the last 2 messages. Select 4 for more context or 仅当前草稿 for draft only. Draft-only mode disables follow-ups |
+| 补全模型 · Prediction model | Follows the chat model by default. Choosing a separate model leaves your main chat unchanged |
+| 灰字深浅 · Opacity and 显示 Tab 提示 · Key hint | Preview both settings here. Long suggestions move above the composer if space runs out |
 
 <details>
-<summary><strong>View the settings panel</strong></summary>
+<summary><strong>See Advanced settings</strong></summary>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/settings-dark.png">
-    <img src="./docs/settings-light.png" width="382" alt="TabFlow settings for model selection, typing delay, message context and preview opacity">
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/settings-advanced-dark.png">
+    <img src="./docs/settings-advanced-light.png" width="382" alt="Advanced settings for inline completion, model choice, context and appearance">
   </picture>
 </p>
 
-Preferences apply across chats on the same DSH site in this browser. TabFlow follows the light or dark theme and respects reduced motion. When a suggestion won't fit at the end of a line, the full preview moves above the composer.
+</details>
+
+<details>
+<summary><strong>No suggestion?</strong></summary>
+
+The default mode suggests your next message after a reply. To complete a partial draft, enable 输入时续写. Automatic predictions stay quiet on a timeout, when there is no suggestion, or when the output sounds like an assistant reply.
+
+**高级设置 → 补全检测** (Advanced settings → Diagnostics) shows the last result and duration. **测试灰字** displays a local sample in the empty composer without calling a model. **测试模型** sends only the fixed example shown in the panel, excluding your draft and history. Usage charges may apply.
 
 </details>
 
 ## Privacy and costs
 
-TabFlow stores preferences locally. It does not persist drafts, suggestions or API keys. If you choose a separate model, make sure it can receive the project's content. DSH and your model provider have their own data retention settings.
-
-- The model receives **your draft and the selected message history**. TabFlow excludes tool outputs, reasoning blocks, images and system messages. Local filters catch some common credential formats but can miss sensitive information.
-- TabFlow uses the DSH model service **without tools**. It turns reasoning off when supported or uses the adapter's lowest setting. Your main chat settings stay the same.
-- Editing the draft, leaving the composer or switching chats **cancels the pending request**. Your provider may still charge for work already started.
+- TabFlow stores only preferences locally. By default it sends recent user and assistant messages through DSH to the prediction model. **Only enabling inline completion allows TabFlow to send unsent drafts.** Choose a model you trust with your project.
+- Requests use no tools. History excludes tool results, reasoning blocks, images and system messages. Local filters catch common credential formats but can miss sensitive content. DSH and the provider have their own retention policies.
+- TabFlow requests reasoning off when available or uses the lowest advertised setting. Adapter and gateway behavior varies for self-hosted models. Each prediction makes at most one model call. A provider may charge for a canceled request.
 
 <details>
-<summary>View request limits</summary>
+<summary>Request limits</summary>
 
 | Item | Limit |
 | :--- | :--- |
-| Draft and history | Drafts over 1,024 UTF-16 code units are skipped. Each past message contributes at most its last 1,200 units |
-| Output | Up to 64 tokens per request |
+| Input | Drafts over 1,024 UTF-16 code units are skipped. Each past message contributes at most its last 1,200 units |
+| Generation budget | When the adapter advertises reasoning off, up to 128 tokens for follow-ups and 96 for inline completion. Otherwise, 384 and 256 respectively. A lower adapter default takes precedence |
+| Display | One line of up to 120 UTF-16 units. Filters screen out obvious assistant replies, echoes and unfinished output |
 | Access and rate | Host owner only. Up to 2 concurrent requests and 30 per minute across all windows |
 | Timeout | 8 seconds on the host |
 
@@ -170,7 +171,7 @@ npm run typecheck
 npm test
 ```
 
-The optional browser tests require Python Playwright and Chromium. After building, run `python test/ghost.py` and `python test/engine.py`.
+The optional browser tests require Python Playwright and Chromium. After building, run `python test/ghost.py`, `python test/engine.py`, and `python test/next.py`.
 
 TabFlow is independently implemented. It uses DSH's draft revision checks and native insertion API. Preview positioning depends on the composer's DOM, so retest it after DSH upgrades.
 

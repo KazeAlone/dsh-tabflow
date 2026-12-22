@@ -1,8 +1,8 @@
 {
   "name": "dsh-tabflow",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
-  "description": "Inline prompt completion and next-message suggestions for DeepSeek Harness.",
+  "description": "Next-message predictions and optional inline completion for DeepSeek Harness.",
   "license": "MIT",
   "repository": {
     "type": "git",

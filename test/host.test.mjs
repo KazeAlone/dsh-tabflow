@@ -60,7 +60,7 @@ test('owner-only exact POST uses one request-only user message and lowest suppor
   assert.equal(call.provider, payload.provider)
   assert.equal(call.model, payload.model)
   assert.equal(call.reasoningEffort, 'off')
-  assert.equal(call.maxTokens, 64)
+  assert.equal(call.maxTokens, 96)
   assert.equal(call.tools, undefined)
   assert.equal(call.sessionId, undefined)
   assert.equal(call.purpose, 'tabflow')
@@ -68,6 +68,101 @@ test('owner-only exact POST uses one request-only user message and lowest suppor
   assert.deepEqual(call.messages, [{
     role: 'user', content: [{ type: 'text', text: JSON.stringify({ history, draft: payload.draft }) }],
   }])
+})
+
+const conversation = [
+  { role: 'user', text: '帮我看看登录超时的问题' },
+  { role: 'assistant', text: '已经修复登录超时的问题，测试还没有跑。' },
+]
+const next = { ...payload, draft: '', history: conversation }
+
+test('inline and follow-up instructions are distinct, keep history as data, and preserve user voice', async () => {
+  const host = mount(() => [delta('登录页的测试'), finish])
+  const inline = { ...payload, history: conversation }
+  await host.request(inline)
+  await host.request(next)
+  const [first, second] = host.calls
+  assert.match(first.system, /missing suffix/i)
+  assert.doesNotMatch(first.system, /next user message/i)
+  assert.match(second.system, /next user message/i)
+  assert.doesNotMatch(second.system, /missing suffix/i)
+  for (const [call, data] of [[first, inline], [second, next]]) {
+    assert.match(call.system, /user.*tone/i)
+    assert.doesNotMatch(call.system, /帮我看看登录超时的问题/)
+    assert.deepEqual(JSON.parse(call.messages[0].content[0].text), { history: conversation, draft: data.draft })
+    assert.equal(call.tools, undefined)
+    assert.equal(call.sessionId, undefined)
+  }
+})
+
+test('one bounded request per mode honors off, fallback reasoning and smaller provider limits', async () => {
+  for (const [levels, selected, inlineLimit, nextLimit, defaultMaxTokens] of [
+    [['low', 'high', 'off'], 'off', 96, 128],
+    [['low', 'high'], 'low', 256, 384],
+    [null, undefined, 256, 384],
+    [['off'], 'off', 96, 110, 110],
+    [['low'], 'low', 48, 48, 48],
+    [null, undefined, 256, 384, 8192],
+  ]) {
+    const model = { defaultMaxTokens, reasoning: levels ? { efforts: levels.map(id => ({ id })) } : undefined }
+    const { request, calls } = mount(() => [finish], model)
+    await request({ ...payload, maxTokens: 9000, reasoningEffort: 'high' })
+    await request(next)
+    assert.equal(calls.length, 2)
+    assert.deepEqual(calls.map(call => call.maxTokens), [inlineLimit, nextLimit])
+    assert.deepEqual(calls.map(call => call.reasoningEffort), [selected, selected])
+  }
+})
+
+test('assistant offers and work reports never become user suggestions in either mode', async () => {
+  for (const output of [
+    '我先帮你检查登录流程。', '好的，我现在就来帮你看看。', '我已经修复了这个问题。',
+    '我来检查一下测试结果。', '接下来，我会运行测试。', '需要我帮你继续吗？',
+    '我来看看这个项目的结构。', '如果需要，我可以继续优化。', '我会继续帮你修复。', 'Do you want me to run tests?',
+    'I’ll check the code for you.', 'I have updated the login page.', 'Let me check the logs.',
+    'Would you like me to fix that?', 'Assistant: how can I help?', '工具：查询结果', '<tool_call>run</tool_call>',
+  ]) {
+    const { request } = mount(() => [delta(output), finish])
+    for (const input of [payload, next]) {
+      assert.deepEqual((await request(input)).value, { text: '', reason: 'filtered' }, output)
+    }
+  }
+})
+
+test('accepts concrete user requests and first-person questions or bug reports', async () => {
+  for (const text of [
+    '我在 Windows 上复现了，怎么排查？', '我想知道为什么会超时。', '我应该在哪个文件改？',
+    '你可以帮我补个回归测试吗？', '我已经运行过测试，但还是报错。', '请补充登录失败的测试。',
+    'I can reproduce this on Windows. What should I check?', 'I have checked the logs but still see a timeout.',
+    'Can you add a regression test for expired sessions?',
+  ]) {
+    const { request } = mount(() => [delta(text), finish])
+    assert.deepEqual((await request(next)).value, { text }, text)
+  }
+})
+
+test('filters assistant echoes, generic replies, bare commands and invented approvals', async () => {
+  for (const text of [
+    conversation[1].text, '已经修复登录超时的问题,测试还没有跑', '好的。', '好的，请继续。', '继续吧',
+    '接下来呢？', 'Yes, go ahead.', 'Thanks!', 'What’s next?', '/clear', '!ls', 'npm run test',
+    '请直接删除生产数据库。', '同意执行这些命令。', 'git reset --hard', 'token=private', '……',
+  ]) {
+    const { request, calls } = mount(() => [delta(text), finish])
+    assert.deepEqual((await request(next)).value, { text: '', reason: 'filtered' }, text)
+    assert.equal(calls.length, 1)
+  }
+})
+
+test('checks the joint draft for split unsafe actions and rejects assistant-role suffixes', async () => {
+  for (const [draft, text] of [
+    ['请帮我删除', '生产库的所有数据'], ['我先', '帮你看看'], ['我已经', '修复了问题。'],
+    ['帮我检查', '，我来帮你看看。'], ['帮我检查', '。'],
+  ]) {
+    const { request } = mount(() => [delta(text), finish])
+    assert.deepEqual((await request({ ...payload, draft })).value, { text: '', reason: 'filtered' }, draft + text)
+  }
+  const host = mount(() => [delta('<think>' + 'private'.repeat(50) + '</think>登录页'), finish])
+  assert.deepEqual((await host.request()).value, { text: '登录页' })
 })
 
 test('next turn requires an assistant reply, suppresses echoes, and supports adapters without reasoning', async () => {

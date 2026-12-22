@@ -46,6 +46,7 @@ export interface ModelService {
     config: ModelConfig,
     signal: AbortSignal,
     configure: <Effort extends string>(controls: Controls<Effort>, model: {
+      defaultMaxTokens?: number
       reasoning?: { efforts: readonly { id: Effort }[] }
     }) => Controls<Effort>,
   ): Promise<PreparedCall>

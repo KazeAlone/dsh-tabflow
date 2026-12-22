@@ -12,9 +12,10 @@ export interface Settings {
   showKey: boolean
 }
 
-export const storageKey = 'dsh-tabflow.v1'
+export const storageKey = 'dsh-tabflow.v2'
+const legacyKey = 'dsh-tabflow.v1'
 export const defaults: Settings = {
-  enabled: false, inline: true, next: true, model: null,
+  enabled: false, inline: false, next: true, model: null,
   delay: 350, context: 2, opacity: 0.47, showKey: true,
 }
 
@@ -42,5 +43,11 @@ export function parseSettings(raw: string | null): Settings {
 }
 
 export function readSettings(): Settings {
-  try { return parseSettings(localStorage.getItem(storageKey)) } catch { return { ...defaults } }
+  try {
+    const saved = localStorage.getItem(storageKey)
+    if (saved !== null) return parseSettings(saved)
+    // v1 saved inline=true even when the user only touched the main switch.
+    // Upgrade without granting permission to send drafts or expanding context.
+    return { ...parseSettings(localStorage.getItem(legacyKey)), inline: false }
+  } catch { return { ...defaults } }
 }

@@ -173,8 +173,9 @@ with sync_playwright() as pw:
     run("setDraft('automatic warning')")
     advance(150)
     run("jobs.at(-1).reply('', 'reasoning')")
-    assert run("lastStatus.notice === 'auto' && lastStatus.feedback.warning")
-    check_notice_expiry("auto")
+    assert run("!lastStatus.notice && lastStatus.feedback.warning")
+    advance(3300)
+    assert run("!lastStatus.notice && lastStatus.feedback.warning")
 
     # Promote an automatic request without replacing it or losing its reply.
     run("setDraft('already running')")

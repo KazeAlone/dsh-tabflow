@@ -48,6 +48,9 @@ export function recent(entries: readonly Entry[], count: number) {
     }
     const assistant = type === 'assistant/message'
     if (!assistant && !(type === 'user/message' && data.source?.kind === 'user')) continue
+    // One turn can contain several progress messages between tool calls.
+    // Keep its final response and reserve space for the user's own words.
+    if (assistant && history[0]?.role === 'assistant') continue
     const raw = plainText(assistant ? data.message?.content : data.content).trim()
     if (!raw) continue
     if (secret.test(raw)) break

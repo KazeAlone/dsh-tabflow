@@ -14,10 +14,6 @@ export const style: string = `
 }
 .tf-trigger:hover,.tf-trigger[aria-expanded=true]{background:var(--tf-soft)}
 .tf-trigger[data-state=on],.tf-trigger[data-state=loading]{color:var(--tf-accent)}
-.tf-trigger[data-state=notice]::after, .tf-trigger[data-state=off]::after{
-  content:""; border-radius:50%; position:absolute; right:2px; bottom:4px; background:#d89635; width:5px; height:5px
-}
-.tf-trigger[data-state=off]::after{background:var(--tf-accent)}
 .tf-flash:popover-open{
   position:fixed;inset:auto;margin:0;display:flex;align-items:center;gap:6px;box-sizing:border-box;
   width:max-content;max-width:calc(100vw - 16px);border:0;border-radius:11px;padding:8px 12px;
@@ -26,7 +22,6 @@ export const style: string = `
   box-shadow:0 0 0 1px var(--tf-line),0 3px 16px #0002;pointer-events:none;user-select:none
 }
 .tf-flash svg{color:var(--tf-accent);width:16px;height:16px;flex:none}
-.tf-flash[data-warning=true] svg{color:#d89635}
 .tf-flash kbd{font:500 11px/1.4 system-ui;border:1px solid var(--tf-line);border-radius:5px;padding:0 4px;color:var(--tf-muted)}
 @media (prefers-reduced-motion:no-preference) {
   @keyframes tf-quiet-pulse { 50% {opacity:.42} }
@@ -47,21 +42,28 @@ export const style: string = `
 .tf-panel .tf-title{min-height:24px}
 .tf-panel .tf-name{font-size:16px;font-weight:620;letter-spacing:-.45px;display:flex;align-items:center;gap:7px}
 .tf-panel .tf-name svg{color:var(--tf-accent);width:21px;height:21px}
-.tf-panel .tf-name small{font:400 11px system-ui;letter-spacing:0;color:var(--tf-muted)}
+.tf-panel .tf-title small{font:400 11px system-ui;letter-spacing:0;color:var(--tf-muted)}
 .tf-panel .tf-info,.tf-panel .tf-note{color:var(--tf-muted);font-size:12px;line-height:1.55;min-height:0;margin-top:6px}
 .tf-panel .tf-info span + span{white-space:nowrap;font-variant-numeric:tabular-nums}
-.tf-panel button.tf-check-toggle{color:var(--tf-accent);min-height:28px;margin-top:4px}
-.tf-panel .tf-checks{padding:8px 12px 12px;background:var(--tf-soft);border-radius:12px}
+.tf-panel .tf-summary{font-size:13px;line-height:1.6;margin:10px 0;color:var(--tf-muted)}
+.tf-panel .tf-footer{border-top:1px solid var(--tf-line);margin-top:13px;padding-top:11px;flex-wrap:wrap;min-height:24px}
+.tf-panel .tf-more,.tf-panel .tf-back{display:inline-flex;gap:4px;align-items:center}
+.tf-panel .tf-more{font-size:12px;color:var(--tf-muted);min-height:26px}
+.tf-panel .tf-back{font-size:14px;font-weight:600}
+.tf-panel button.tf-check-toggle{width:100%;min-height:28px;margin-top:6px;color:var(--tf-muted)}
+.tf-panel .tf-back:hover,.tf-panel button.tf-check-toggle:hover{color:var(--tf-accent)}
+.tf-panel .tf-keys{display:flex;align-items:center;gap:5px}
+.tf-panel .tf-keys kbd+kbd{margin-left:6px}
+.tf-panel .tf-checks{margin-top:12px;padding:8px 12px 12px;background:var(--tf-soft);border-radius:12px}
 .tf-panel .tf-checks strong{font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tf-panel .tf-checks button{flex:none;background:var(--tf-soft);padding:4px 10px;color:var(--tf-accent);border-radius:8px;font-size:12px}
 .tf-panel .tf-checks button:hover:not(:disabled){background:var(--tf-line)}
 .tf-panel .tf-checks .tf-note{margin:1px 0 6px}
 .tf-panel .tf-checks .tf-sample{background:var(--dsw-specific-input-major,Canvas);overflow-wrap:anywhere}
 .tf-panel .tf-checks .tf-sample span{color:var(--tf-accent)}
-.tf-panel .tf-check-toggle + .tf-group{margin-top:5px}
 .tf-panel .tf-sample{border-radius:10px;background:var(--tf-soft);padding:9px 12px;margin-top:10px}
 .tf-panel .tf-sample kbd{margin-left:8px;color:var(--tf-muted)}
-.tf-panel .tf-group{border-block:1px solid var(--tf-line);margin:13px 0 7px;padding:6px 0}
+.tf-panel .tf-group{border-bottom:1px solid var(--tf-line);padding:8px 0 12px}
 .tf-panel .tf-switch {
   position:relative; flex:none; width:32px; height:19px; border-radius:20px;
   background:color-mix(in srgb,var(--tf-ink) 22%,transparent); transition:background .15s
@@ -75,8 +77,6 @@ export const style: string = `
 .tf-panel button:disabled{cursor:default;opacity:.38}
 .tf-panel select{max-width:58%;font-size:12px;outline-offset:3px;text-overflow:ellipsis;text-align:end;color:var(--tf-muted)}
 .tf-panel option,.tf-panel optgroup{color:CanvasText;background:Canvas}
-.tf-panel :is(.tf-more,.tf-check-toggle){width:100%; color:var(--tf-muted)}
-.tf-panel :is(.tf-more,.tf-check-toggle) span{font:400 17px/1 system-ui;width:24px}
 .tf-panel .tf-more:hover,.tf-panel select:hover{color:var(--tf-accent)}
 .tf-panel input{width:48%; accent-color:var(--tf-accent)}
 .tf-panel .tf-segments{background:var(--tf-soft); padding:3px; border-radius:9px;display:flex}
