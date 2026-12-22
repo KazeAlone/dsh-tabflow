@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { apply, inject } from 'dsh-tabflow'
+
+const payload = { draft: '帮我检查', history: [], provider: 'private', model: 'flash-v4' }
+const endpoint = 'tabflow/complete'
+const envelope = payload => ({ type: 'client-request', rpcId: 'test', method: endpoint, payload })
+const finish = { type: 'finish', reason: { kind: 'stop' } }
+const delta = text => ({ type: 'text-delta', text, index: 0 })
+
+function mount(stream, model = {}) {
+  const calls = []
+  let dispose, route
+  apply({
+    connection: { fetch: { register(entry) { route = entry } } },
+    llm: {
+      async prepareCall({ provider, model: id, ...controls }, signal, configure) {
+        const config = { provider, model: id, ...configure(controls, model) }
+        return {
+          config,
+          stream(options) {
+            calls.push({ ...options, prepareSignal: signal })
+            return stream(options)
+          },
+        }
+      },
+    },
+    effect(setup) { dispose = setup() },
+  })
+  function send(body, signal, media = 'application/json') {
+    return route.fetch(new Request('http://localhost' + route.path, {
+      method: 'POST', body, headers: { 'content-type': media }, signal,
+    }))
+  }
+  async function request(data = payload, signal) {
+    const response = await send(JSON.stringify(envelope(data)), signal)
+    const body = await response.json()
+    assert.equal(body.rpcId, 'test')
+    assert.equal(body.type, 'server-response')
+    return body.result
+  }
+  return { route, calls, send, request, dispose }
+}
+
+test('owner-only exact POST uses one request-only user message and lowest supported reasoning', async () => {
+  assert.deepEqual(inject, ['connection', 'llm'])
+  const { route, calls, request } = mount(() => [
+    { type: 'reasoning-delta', text: 'not for display' }, delta('登录'), delta('页'), finish,
+  ], { reasoning: { efforts: [{ id: 'low' }, { id: 'high' }, { id: 'off' }] } })
+  assert.equal(route.path, '/api/tabflow/complete')
+  assert.deepEqual(route.methods, ['POST'])
+  assert.equal(calls.length, 0)
+  const history = [{ role: 'user', text: '修复登录页' }]
+  const result = await request({
+    ...payload, history: [{ ...history[0], file: 'discard this' }], extra: 'discard this too',
+  })
+  assert.deepEqual(result, { ok: true, value: { text: '登录页' } })
+  assert.equal(calls.length, 1)
+  const [call] = calls
+  assert.equal(call.provider, payload.provider)
+  assert.equal(call.model, payload.model)
+  assert.equal(call.reasoningEffort, 'off')
+  assert.equal(call.maxTokens, 64)
+  assert.equal(call.tools, undefined)
+  assert.equal(call.sessionId, undefined)
+  assert.equal(call.purpose, 'tabflow')
+  assert.equal(call.signal, call.prepareSignal)
+  assert.deepEqual(call.messages, [{
+    role: 'user', content: [{ type: 'text', text: JSON.stringify({ history, draft: payload.draft }) }],
+  }])
+})
+
+test('next turn requires an assistant reply, suppresses echoes, and supports adapters without reasoning', async () => {
+  const history = [{ role: 'user', text: '检查一下' }, { role: 'assistant', text: '修复完成' }]
+  const input = { ...payload, draft: '', history }
+  const { request, calls } = mount(() => [delta('“跑一下测试”'), finish])
+  assert.equal((await request(input)).value.text, '跑一下测试')
+  assert.ok(!('reasoningEffort' in calls[0]))
+  assert.equal((await request({ ...input, history: history.slice(0, 1) })).error.code, 'tabflow/invalid')
+  const echo = mount(() => [delta('检查一下'), finish])
+  assert.equal((await echo.request(input)).value.text, '')
+})
+
+test('suffixes keep word boundaries and omit draft echoes, control text, multiline or truncated results', async () => {
+  for (const [draft, output, expected] of [
+    ['Write', ' tests', ' tests'],
+    ['Write ', ' tests', 'tests'],
+    ['帮我', '帮我检查一下', '检查一下'],
+    ['帮我', '补充\n测试', ''],
+    ['帮我', '测试\u202E', ''],
+    ['帮我', 'NO_SUGGESTION', ''],
+    ['帮我', 'Assistant: ok', ''],
+    ['帮我', '写'.repeat(121), ''],
+  ]) {
+    const { request } = mount(() => [delta(output), finish])
+    assert.equal((await request({ ...payload, draft })).value.text, expected)
+  }
+  const limited = mount(() => [delta('partial'), { type: 'finish', reason: { kind: 'max-tokens' } }])
+  assert.equal((await limited.request()).value.text, '')
+})
+
+test('rejects invalid and oversized inputs before any provider work', async () => {
+  const { request, send, calls } = mount(() => [finish])
+  for (const input of [
+    null, { ...payload, draft: '' }, { ...payload, draft: 'a'.repeat(1025) },
+    { ...payload, provider: ' ' }, { ...payload, model: 'a'.repeat(257) },
+    { ...payload, history: [{ role: 'tool', text: 'test' }] },
+    { ...payload, history: [{ role: 'user', text: 'a'.repeat(1201) }] },
+    { ...payload, history: Array(5).fill({ role: 'user', text: 'a' }) },
+  ]) assert.equal((await request(input)).error.code, 'tabflow/invalid')
+  assert.equal((await send('{')).status, 400)
+  assert.equal((await send('x'.repeat(50_000))).status, 413)
+  assert.equal((await send('{}', undefined, 'text/plain')).status, 415)
+  assert.equal((await send(JSON.stringify({ ...envelope(payload), method: 'wrong' }))).status, 400)
+  assert.equal(calls.length, 0)
+})
+
+test('provider messages never leak into error responses or partial completions', async () => {
+  const failure = { code: 'AUTH', message: 'sensitive' }
+  const host = mount(() => [delta('draft'), { type: 'finish', reason: { kind: 'error', failure } }])
+  const result = await host.request()
+  assert.equal(result.error.code, 'tabflow/auth')
+  assert.doesNotMatch(JSON.stringify(result), /sensitive|draft/)
+  const broken = mount(() => { throw new Error('sensitive') })
+  assert.equal((await broken.request()).error.code, 'tabflow/unavailable')
+})
+
+test('disconnect and unload abort in-flight predictions even if an adapter does not settle', async () => {
+  const started = Promise.withResolvers()
+  const { request, calls, dispose } = mount(async function* () {
+    if (calls.length === 2) started.resolve()
+    await new Promise(() => {})
+  })
+  const controller = new AbortController()
+  const first = request(payload, controller.signal)
+  const second = request()
+  await started.promise
+  assert.equal((await request()).error.code, 'tabflow/busy')
+  controller.abort()
+  assert.equal((await first).error.code, 'tabflow/cancelled')
+  assert.ok(calls[0].signal.aborted)
+  assert.ok(!calls[1].signal.aborted)
+  dispose()
+  assert.equal((await second).error.code, 'tabflow/cancelled')
+  assert.ok(calls[1].signal.aborted)
+  assert.equal((await request()).error.code, 'tabflow/cancelled')
+  assert.equal(calls.length, 2)
+})
+
+test('host deadline cancels a stalled model and returns a safe timeout result', async t => {
+  const deadline = new AbortController()
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
+  const { request, calls } = mount(async function* () {
+    deadline.abort(new DOMException('provider details', 'TimeoutError'))
+    yield delta('late output')
+  })
+  const result = await request()
+  assert.equal(timeout.mock.calls[0].arguments[0], 8000)
+  assert.ok(calls[0].signal.aborted)
+  assert.equal(result.error.code, 'tabflow/timeout')
+  assert.doesNotMatch(JSON.stringify(result), /provider details|late output/)
+})
+
+test('limits calls across windows and frees capacity when the minute expires', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1 })
+  const { request, calls } = mount(() => [finish])
+  for (let i = 0; i < 30; i++) assert.equal((await request()).ok, true)
+  assert.equal((await request()).error.code, 'tabflow/busy')
+  t.mock.timers.tick(60_000)
+  assert.equal((await request()).ok, true)
+  assert.equal(calls.length, 31)
+})

@@ -1,6 +1,6 @@
 {
   "name": "dsh-tabflow",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Inline prompt completion and next-message suggestions for DeepSeek Harness.",
   "license": "MIT",
@@ -8,7 +8,12 @@
     "type": "git",
     "url": "git+https://github.com/KazeAlone/dsh-tabflow.git"
   },
-  "keywords": ["dsh-plugin", "deepseek-harness", "autocomplete", "ghost-text"],
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "autocomplete",
+    "ghost-text"
+  ],
   "type": "module",
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",
@@ -19,26 +24,46 @@
     },
     "./client": {
       "types": "./lib/client/index.d.ts",
-      "default": "./lib/client/index.js"
+      "default": "./lib/client.js"
     },
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml"
   },
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
-    "client": { "platform": "web", "inject": [] }
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-input-trigger",
+        "@deepseek-ai/dsh-client-ui-model-selection",
+        "@deepseek-ai/dsh-client-connection"
+      ]
+    }
   },
-  "files": ["lib", "cordis.patch.yml"],
+  "files": [
+    "lib/*.js",
+    "lib/*.d.ts",
+    "lib/host",
+    "lib/client/*.d.ts",
+    "docs/tabflow.gif",
+    "cordis.patch.yml"
+  ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/client.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test",
     "prepack": "npm run build"
   },
   "devDependencies": {
+    "@types/react": "19.3.4",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
     "typescript": "6.0.3"
   }
 }

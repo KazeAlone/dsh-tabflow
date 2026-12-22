@@ -48,3 +48,13 @@ test('leave modified and previously handled keystrokes alone', () => {
     assert.equal(decideCompletion({ ...tab, [flag]: true }, editor, suggestion).action, 'pass')
   }
 })
+
+test('right arrow accepts one word and keeps boundaries intact', () => {
+  for (const [suffix, expected] of [
+    ['检查登录流程', '检查'], [' review these', ' review'], [' fixes, then run', ' fixes,'],
+    [' 👨‍👩‍👧‍👦 together', ' 👨‍👩‍👧‍👦'], ['OK。', 'OK。'],
+  ]) {
+    assert.deepEqual(decideCompletion({ ...tab, key: 'ArrowRight' }, editor, { ...suggestion, suffix }),
+      { action: 'accept', draft: draft + expected })
+  }
+})

@@ -38,6 +38,18 @@ export function decideCompletion(
   ) return { action: 'pass' }
 
   if (event.key === 'Escape') return { action: 'dismiss' }
+  if (event.key === 'ArrowRight') return { action: 'accept', draft: state.draft + firstPiece(suggestion.suffix) }
   if (event.key === 'Tab') return { action: 'accept', draft: state.draft + suggestion.suffix }
   return { action: 'pass' }
+}
+
+/** One word including preceding spaces and closing punctuation, without splitting graphemes. */
+export function firstPiece(text: string): string {
+  const words = new Intl.Segmenter('zh', { granularity: 'word' })
+  let word = false
+  for (const part of words.segment(text)) {
+    if (word && (part.isWordLike || /^\s/u.test(part.segment))) return text.slice(0, part.index)
+    if (part.isWordLike || part.segment.trim()) word = true
+  }
+  return text
 }
